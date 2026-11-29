@@ -315,7 +315,20 @@ update live over an event stream, with no reload.
   (`/var/lib/shipwatch`), plus the optional `config.json` in the data folder (`includeForks`, `maxRepos`, `staleDays`,
   `aiNames`, `ignore`) the app reads.
 
-It ships as a `.deb` with a systemd unit (see KVG_Standards' `node-service-deb.md`). To run it from source:
+It ships as `shipwatch-server_<version>_amd64.deb` on each release (one self-contained program with its own Node runtime,
+a systemd unit, a user `shipwatch`, settings in `/etc/shipwatch/server.env`, data in `/var/lib/shipwatch`; see KVG_Standards'
+`node-service-deb.md`). The repo is public, so a machine can fetch it itself:
+
+```bash
+gh release download --repo gerp93/Shipwatch --pattern 'shipwatch-server_*_amd64.deb'   # or download it from the release page
+sudo apt install ./shipwatch-server_*_amd64.deb      # enabled but not started: it needs the token first
+sudo nano /etc/shipwatch/server.env                  # set GITHUB_TOKEN
+sudo systemctl start shipwatch-server
+sudo tailscale serve --bg --https=8780 http://127.0.0.1:8780
+```
+
+An upgrade is the same `apt install` of the newer file; the settings file and the data are kept (`apt purge` removes them).
+To run it from source:
 
 ```bash
 cd server
