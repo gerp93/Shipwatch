@@ -295,3 +295,31 @@ The app is a second product in the same repo: see [KVG_Standards' claude-plugins
 ("A plugin with a companion app"). There is deliberately no `package.json` at the repo root. Releases: every push to
 `main` that touches the app or the code it shares adds installers to that push's release, and **Cut Release** always
 builds them.
+
+## The server (a Linux machine, no window)
+
+`server/` is the same report served over HTTP, for a machine that is on all the time (a home server). It is
+`shipwatch-server`: one program that reads GitHub the way the app does (it imports the app's collectors and the core, so
+nothing is copied), keeps the same files in its data folder, and serves the page on a **loopback** address. Open pages
+update live over an event stream, with no reload.
+
+- **Reached over Tailscale only.** It has no sign-in of its own and refuses to start on any address but loopback;
+  publish it with `sudo tailscale serve --bg --https=8780 http://127.0.0.1:8780` (its own port, never Funnel).
+- **A token, not `gh`.** There is no `gh` on the machine: put a `GITHUB_TOKEN` (read access to repos) in
+  `/etc/shipwatch/server.env`, which only root and the service can read.
+- **Merge and Close are off** unless `SHIPWATCH_ALLOW_ACTIONS=1` is set (and the token has write access to pull
+  requests and contents). When on, the page asks first, then the server re-reads the PR from GitHub before it acts.
+- **What it leaves out:** session time and tokens (they come from Claude Code's transcripts on your own computer, so the
+  Builds tab shows what GitHub holds), and auto-fix (it needs a Claude session to wake).
+- Settings: `GITHUB_TOKEN`, `SHIPWATCH_OWNER`, `SHIPWATCH_PORT` (8780), `SHIPWATCH_DATA_DIR`
+  (`/var/lib/shipwatch`), plus the optional `config.json` in the data folder (`includeForks`, `maxRepos`, `staleDays`,
+  `aiNames`, `ignore`) the app reads.
+
+It ships as a `.deb` with a systemd unit (see KVG_Standards' `node-service-deb.md`). To run it from source:
+
+```bash
+cd server
+npm install
+npm run build
+GITHUB_TOKEN=... SHIPWATCH_DATA_DIR=./data node dist/shipwatch-server.cjs
+```
