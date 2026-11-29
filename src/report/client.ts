@@ -137,11 +137,11 @@ const th = (label: string, key: string, sort: Sort, set: (key: string) => void):
 
 const compare = (x: string | number, y: string | number): number => (x < y ? -1 : x > y ? 1 : 0)
 
-/** Only the standalone app offers a way to act on a PR (its preload script adds this); a report opened in a browser has none. */
+/** Only the standalone app and the server offer a way to act on a PR (the preload script or the served page adds this); a report opened from a file has none. */
 const bridge = (
   window as unknown as {
     shipwatch?: {
-      mergePr: (repo: string, number: number) => Promise<{ ok: boolean; message: string }>
+      mergePr?: (repo: string, number: number) => Promise<{ ok: boolean; message: string }>
       closePr?: (repo: string, number: number) => Promise<{ ok: boolean; message: string }>
       fetchNow?: () => Promise<{ ok: boolean; message: string }>
     }
@@ -175,9 +175,10 @@ const prActions = (repo: string, p: PrView): Child => {
     return btn
   }
   const out: Child[] = []
-  if (!p.parked && !p.hasConflict && p.checks !== 'failing') {
+  const mergePr = bridge.mergePr
+  if (mergePr && !p.parked && !p.hasConflict && p.checks !== 'failing') {
     const waiting = p.checks === 'running'
-    out.push(' ', button(waiting ? 'Merge when checks pass' : 'Merge', waiting ? 'Merges when its checks pass' : 'Merge this PR', () => bridge.mergePr(repo, p.number)))
+    out.push(' ', button(waiting ? 'Merge when checks pass' : 'Merge', waiting ? 'Merges when its checks pass' : 'Merge this PR', () => mergePr(repo, p.number)))
   }
   const closePr = bridge.closePr
   if (closePr) out.push(' ', button('Close', 'Close this PR without merging it', () => closePr(repo, p.number)))
