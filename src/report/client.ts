@@ -832,6 +832,8 @@ function draw(): void {
       tab('Dashboard', state.view === 'dashboard', () => ((state.view = 'dashboard'), draw())),
       tab(data.statsStatus?.state === 'loading' ? 'Stats (loading...)' : 'Stats', state.view === 'stats', () => ((state.view = 'stats'), draw())),
       tab('Builds', state.view === 'builds', () => ((state.view = 'builds'), draw())),
+      // Pages of the host (the server's Agent Board): tabs that open another page instead of switching this one.
+      ...(data.links ?? []).map(link => el('a', { class: 'tab', href: link.href }, link.label)),
     ),
     ...(data.boardStatus || data.statsStatus ? [statusBanner()!] : []),
     state.view === 'dashboard' ? dashboard() : state.view === 'builds' ? builds() : stats(),
