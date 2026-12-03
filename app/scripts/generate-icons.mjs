@@ -27,18 +27,11 @@ const mask = Buffer.from(
 )
 const cut = await sharp(lens).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer()
 
-// Pad to a square canvas, transparent, so nothing is cropped or stretched.
+// In the logo the lens is drawn at an angle, so it is a tall oval (383 x 455). Padding that to a square leaves an
+// oval icon that looks squished, so stretch it sideways to a true circle instead. The foreshortening in the
+// artwork is horizontal, so this restores the lens as if seen head-on.
 const side = Math.max(LENS.width, LENS.height)
-const square = await sharp(cut)
-  .extend({
-    top: Math.floor((side - LENS.height) / 2),
-    bottom: Math.ceil((side - LENS.height) / 2),
-    left: Math.floor((side - LENS.width) / 2),
-    right: Math.ceil((side - LENS.width) / 2),
-    background: { r: 0, g: 0, b: 0, alpha: 0 },
-  })
-  .png()
-  .toBuffer()
+const square = await sharp(cut).resize(side, side, { fit: 'fill' }).png().toBuffer()
 
 mkdirSync(here('../build'), { recursive: true })
 mkdirSync(here('../assets'), { recursive: true })
