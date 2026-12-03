@@ -11,6 +11,10 @@ export type ServerSettings = {
   assetsDir: string
   /** Whether the report's Merge and Close buttons work. Off unless the owner turns it on. */
   allowActions: boolean
+  /** Bearer token the gateway's board tools send. Empty means the agent door of the board stays shut. */
+  boardToken: string
+  /** How long a worker may be quiet on a card it holds before the backstop flags the card. */
+  boardStallMs: number
 }
 
 /** Loopback only: the server has no sign-in of its own, so it is published with `tailscale serve`, never directly. */
@@ -20,6 +24,13 @@ const asPort = (v: string | undefined, fallback: number): number => {
   if (v === undefined || v.trim() === '') return fallback
   const n = Number(v)
   if (!Number.isInteger(n) || n < 1024 || n > 65535) throw new Error(`SHIPWATCH_PORT must be a whole number from 1024 to 65535, not "${v}".`)
+  return n
+}
+
+const asMinutes = (v: string | undefined, fallback: number): number => {
+  if (v === undefined || v.trim() === '') return fallback
+  const n = Number(v)
+  if (!Number.isInteger(n) || n < 1 || n > 1440) throw new Error(`SHIPWATCH_BOARD_STALL_MINUTES must be a whole number from 1 to 1440, not "${v}".`)
   return n
 }
 
@@ -37,5 +48,7 @@ export const readSettings = (env: Record<string, string | undefined>): ServerSet
     port: asPort(env.SHIPWATCH_PORT, 8780),
     assetsDir: (env.SHIPWATCH_ASSETS_DIR ?? '').trim() || '/usr/lib/shipwatch-server/assets',
     allowActions: env.SHIPWATCH_ALLOW_ACTIONS === '1',
+    boardToken: (env.SHIPWATCH_BOARD_TOKEN ?? '').trim(),
+    boardStallMs: asMinutes(env.SHIPWATCH_BOARD_STALL_MINUTES, 30) * 60_000,
   }
 }
