@@ -109,7 +109,7 @@ dialog.ab{width:100%;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0;
 @media(prefers-reduced-motion:no-preference){.ab .card,.ab button{transition:border-color .12s}}`
 
 export const boardScript = `(function(){
-var R={},KEEP={needs:false,agent:''},DRAGGED=false,DRAGGING=false
+var R={},KEEP={needs:false,agent:'',empty:false},DRAGGED=false,DRAGGING=false
 var S={lanes:[],cards:[],messages:[],sessions:[],events:[]},OWNER='Owner',LOADED=false
 var NAMES={todo:'To do',doing:'Doing',review:'Review',done:'Done'},ORDER=['todo','doing','review','done']
 var $=function(i){return document.getElementById(i)}
@@ -131,7 +131,12 @@ function draw(){
   /* The board redraws on every reload; on a phone each lane keeps the column it was swiped to. */
   var b=R.board,kept={};b.querySelectorAll('.cols[data-lane]').forEach(function(x){kept[x.getAttribute('data-lane')]=x.scrollLeft});b.textContent=''
   if(!S.lanes.length){var h=el('div','hint');h.appendChild(el('p',null,LOADED?'No lanes yet. A lane is one repo.':'Loading the board...'));if(LOADED){var bt=el('button','primary','Create the first lane');bt.onclick=laneForm;h.appendChild(bt)};b.appendChild(h);return}
+  var hidden=0,shown=0
   S.lanes.forEach(function(l){
+    /* A lane with no open work (nothing that is not done, after the filters) is hidden, unless asked for or a card is being dragged (so it can be a drop target). */
+    var work=S.cards.some(function(c){return c.laneId===l.id&&c.status!=='done'&&visible(c)})
+    if(!work&&!KEEP.empty&&!DRAGGING){hidden++;return}
+    shown++
     var box=el('section','lane'),hd=el('header'),h2=el('h2',null,l.name);hd.appendChild(h2);hd.appendChild(el('span','repo',l.repo));hd.appendChild(el('span','grow'))
     var add=el('button','ghost','Add card');add.setAttribute('aria-label','Add a card to '+l.name);add.onclick=function(){cardForm(l.id)};hd.appendChild(add);box.appendChild(hd)
     var cols=el('div','cols'),total=0,jump=el('div','jump');jump.setAttribute('role','group');jump.setAttribute('aria-label','Columns of '+l.name);box.appendChild(jump)
@@ -148,6 +153,8 @@ function draw(){
         m.appendChild(el('span',null,c.assignedAgent||'Unassigned'));d.appendChild(m);d.onclick=function(){if(DRAGGED){DRAGGED=false;return}openCard(c.id)};dragify(d,c);col.appendChild(d)})
       cols.appendChild(col)})
     cols.setAttribute('data-lane',l.id);box.appendChild(cols);b.appendChild(box);if(kept[l.id])cols.scrollLeft=kept[l.id]})
+  if(!shown){var nh=el('div','hint');nh.appendChild(el('p',null,'No lane has open work.'));b.appendChild(nh)}
+  if(hidden)b.appendChild(el('div','dim',hidden+' empty lane'+(hidden===1?'':'s')+' hidden. Use Empty lanes to show them.'))
 }
 /* ---- drag a card to any column of any lane: mouse at once, touch after a short hold so the page still scrolls ---- */
 function dragify(node,c){
@@ -155,7 +162,7 @@ function dragify(node,c){
     if(e.button>0)return
     var sx=e.clientX,sy=e.clientY,touch=e.pointerType==='touch',on=false,ghost=null,over=null,timer=null,dx=0,dy=0
     function colAt(x,y){var t=document.elementFromPoint(x,y);var col=t&&t.closest?t.closest('.ab .col'):null;return col||null}
-    function start(){on=true;var r=node.getBoundingClientRect();dx=sx-r.left;dy=sy-r.top;DRAGGING=true;ghost=document.createElement('div');ghost.className='abghost';ghost.textContent=c.title;ghost.style.width=r.width+'px';document.body.appendChild(ghost);node.classList.add('lifted');place(sx,sy)}
+    function start(){on=true;var r=node.getBoundingClientRect();dx=sx-r.left;dy=sy-r.top;DRAGGING=true;draw();ghost=document.createElement('div');ghost.className='abghost';ghost.textContent=c.title;ghost.style.width=r.width+'px';document.body.appendChild(ghost);node.classList.add('lifted');place(sx,sy)}
     function place(x,y){ghost.style.left=(x-dx)+'px';ghost.style.top=(y-dy)+'px'}
     function mark(col){if(over&&over!==col)over.classList.remove('drop');over=col;if(col)col.classList.add('drop')}
     function move(ev){
@@ -164,7 +171,7 @@ function dragify(node,c){
     function block(ev){if(on)ev.preventDefault()}
     function finish(cancel){
       clearTimeout(timer);document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancelFn);document.removeEventListener('touchmove',block)
-      DRAGGING=false;if(ghost)ghost.remove();node.classList.remove('lifted');var target=over;mark(null)
+      DRAGGING=false;if(ghost)ghost.remove();node.classList.remove('lifted');var target=over;mark(null);if(on)draw()
       if(on){DRAGGED=true;setTimeout(function(){DRAGGED=false},0)}
       if(on&&!cancel&&target){var s=target.getAttribute('data-status'),ln=target.getAttribute('data-lane');if(s&&(s!==c.status||ln!==c.laneId)){var body={id:c.id,status:s};if(ln!==c.laneId){body.laneId=ln;c.laneId=ln;c.assignedAgent=null}c.status=s;draw();act('move',body)}}}
     function up(){finish(false)}
@@ -236,14 +243,16 @@ function openCard(id){
 function mount(root){
   root.textContent=''
   var bar=el('div','abbar'),needs=el('button','chip','Needs owner');needs.type='button';needs.setAttribute('aria-pressed',KEEP.needs?'true':'false')
+  var empty=el('button','chip','Empty lanes');empty.type='button';empty.setAttribute('aria-pressed',KEEP.empty?'true':'false')
   var agent=el('select');agent.setAttribute('aria-label','Filter by agent');agent.appendChild(new Option('All agents',''));agent.value=KEEP.agent
   var nl=el('button',null,'New lane'),nc=el('button','primary','New card');nl.type='button';nc.type='button'
-  bar.appendChild(needs);bar.appendChild(agent);bar.appendChild(el('span','grow'));bar.appendChild(nl);bar.appendChild(nc)
+  bar.appendChild(needs);bar.appendChild(empty);bar.appendChild(agent);bar.appendChild(el('span','grow'));bar.appendChild(nl);bar.appendChild(nc)
   var msg=el('div','msgline');msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');var board=el('main')
   root.appendChild(bar);root.appendChild(msg);root.appendChild(board)
-  R={needs:needs,agent:agent,msg:msg,board:board}
+  R={needs:needs,empty:empty,agent:agent,msg:msg,board:board}
   nl.onclick=laneForm;nc.onclick=function(){cardForm()}
   agent.onchange=function(){KEEP.agent=agent.value;draw()}
+  empty.onclick=function(){var on=empty.getAttribute('aria-pressed')!=='true';empty.setAttribute('aria-pressed',on?'true':'false');KEEP.empty=on;draw()}
   needs.onclick=function(){var on=needs.getAttribute('aria-pressed')!=='true';needs.setAttribute('aria-pressed',on?'true':'false');KEEP.needs=on;draw()}
   draw();load()
 }
