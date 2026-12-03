@@ -147,7 +147,10 @@ table.sticky1 td:first-child{white-space:nowrap;max-width:42vw;overflow:hidden;t
 @media (pointer:coarse){.btn,.search,select.theme{min-height:40px}.btn.sm{min-height:34px;padding:4px 12px}.seg .btn{min-height:40px}}
 .chip-api{font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:10px;color:var(--dim);white-space:nowrap}
 .chip-api.low{color:var(--running);border-color:var(--running)}.chip-api.critical{color:var(--fail);border-color:var(--fail)}
-.logo{height:36px;width:auto;margin-right:4px}select.theme{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.logo{height:36px;width:auto;margin-right:4px}
+/* The logo is the wide telescope mark. On a desktop-width page it is bigger (so the lettering reads) and the title row is centred on it instead of hanging off the text baseline; the phone layout above is unchanged. */
+@media (min-width:721px){.logo{height:60px;margin-right:10px}header.topbar .title{align-items:center}}
+select.theme{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 /* Charts take their text colour from the page so they stay readable on any theme. */
 body{--chart-fg:var(--fg);--chart-strong:var(--fg);--chart-dim:var(--dim);--clock-a:var(--accent);--clock-b:var(--merged)}
 /* A VisualAssault theme (a body class from the vendored sheet below) re-points the page's own colours at the shared tokens. */
