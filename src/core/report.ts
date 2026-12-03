@@ -125,7 +125,11 @@ label.check{display:inline-flex;align-items:center;gap:6px;color:var(--dim);curs
 @media (max-width:720px){
 #app{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 h1{font-size:18px}h3{font-size:14px}
-header.topbar{gap:8px}header.topbar .title{flex:1 1 100%}header.topbar .grow{display:none}header.topbar .chips{flex:1 1 auto}select.theme{margin-left:auto;max-width:44%}
+header.topbar{gap:8px}header.topbar .title{flex:1 1 100%}header.topbar .grow{display:none}header.topbar .chips{flex:1 1 auto}
+/* With the logo, the phone's header is the logo itself, a banner across the top: the title row dissolves so the picture, the "Updated" line and the chips are the header's own rows, and the owner's name is kept for screen readers only. The logo is wide and its lettering sits under it, so it is capped at 110 px tall and centred; at the full width of the screen it would take over the page. */
+header.topbar .title.has-logo{display:contents}
+header.topbar .logo{flex:0 0 100%;width:100%;height:110px;object-fit:contain;margin:0}
+header.topbar .title.has-logo h1{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tabs{position:fixed;left:0;right:0;bottom:0;top:auto;margin:0;border-bottom:0;border-top:1px solid var(--line);background:var(--card);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);z-index:50}
 .tab{padding:14px 2px 13px;font-size:13px;border-bottom:0;border-top:3px solid transparent;margin:-1px 0 0}.tab.on{border-top-color:var(--accent);background:none}.tab:hover{background:none}
 .scroller{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding:2px 16px;scroll-padding:0 16px}.scroller::-webkit-scrollbar{display:none}.scroller>*{flex:none}

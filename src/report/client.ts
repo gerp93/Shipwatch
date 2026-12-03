@@ -42,7 +42,7 @@ const STEP_NAMES = ['PR', 'Build', 'Merged', 'Released']
 type Sort = { key: string; dir: 1 | -1 }
 
 type State = {
-  view: 'dashboard' | 'stats' | 'builds' | 'agentboard'
+  view: 'dashboard' | 'stats' | 'builds' | 'agentboard' | 'settings'
   range: (typeof RANGES)[number]
   mode: StatsMode
   humans: StatsMode
@@ -867,7 +867,7 @@ function builds(): HTMLElement {
 
 const root = document.getElementById('app')!
 
-// A VisualAssault theme is chosen from the header and remembered; storage can be unavailable, so it is optional.
+// A VisualAssault theme is chosen on the Settings tab and remembered; storage can be unavailable, so it is optional.
 const THEME_KEY = 'shipwatch-theme'
 const themeLabel = (id: string): string => id.replace(/-theme$/, '').split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 const storedTheme = (): string => {
@@ -889,6 +889,26 @@ const applyTheme = (id: string): void => {
 }
 applyTheme(storedTheme())
 
+/** The Settings tab: for now the theme. The choice is applied at once and kept on this device (see `applyTheme`). */
+const settings = (): HTMLElement =>
+  el(
+    'section',
+    { class: 'settings' },
+    el('h3', {}, 'Settings'),
+    el(
+      'div',
+      { class: 'row' },
+      el('label', { for: 'theme', class: 'label' }, 'Theme'),
+      el(
+        'select',
+        { id: 'theme', class: 'theme', onchange: (e: Event) => applyTheme((e.target as HTMLSelectElement).value) },
+        el('option', { value: '' }, 'Default theme'),
+        ...THEME_IDS.map(id => el('option', { value: id, selected: id === document.body.className ? 'selected' : undefined }, themeLabel(id))),
+      ),
+    ),
+    el('p', { class: 'dim small' }, 'The theme is remembered on this device.'),
+  )
+
 function draw(): void {
   const owner = data.board.owner || data.stats.you || 'GitHub'
   const statsLoading = data.statsStatus?.state === 'loading'
@@ -906,12 +926,6 @@ function draw(): void {
       ),
       el('span', { class: 'grow' }),
       el('div', { class: 'chips' }, refreshChip(), apiChip()),
-      el(
-        'select',
-        { class: 'theme', title: 'Theme', 'aria-label': 'Theme', onchange: (e: Event) => applyTheme((e.target as HTMLSelectElement).value) },
-        el('option', { value: '' }, 'Default theme'),
-        ...THEME_IDS.map(id => el('option', { value: id, selected: id === document.body.className ? 'selected' : undefined }, themeLabel(id))),
-      ),
     ),
     // The views are tabs: one row of their own, equal columns across the full width.
     el(
@@ -922,9 +936,10 @@ function draw(): void {
       tab('Builds', state.view === 'builds', () => showView('builds')),
       // The server's Agent Board: a tab like the others, drawn by the host's script into this same page.
       ...(data.agentBoard ? [tab('Agent Board', state.view === 'agentboard', () => showView('agentboard'))] : []),
+      tab('Settings', state.view === 'settings', () => showView('settings')),
     ),
     ...(data.boardStatus || data.statsStatus ? [statusBanner()!] : []),
-    state.view === 'agentboard' ? agentBoard() : state.view === 'dashboard' ? dashboard() : state.view === 'builds' ? builds() : stats(),
+    state.view === 'agentboard' ? agentBoard() : state.view === 'settings' ? settings() : state.view === 'dashboard' ? dashboard() : state.view === 'builds' ? builds() : stats(),
   )
 }
 
