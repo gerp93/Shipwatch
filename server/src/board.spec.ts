@@ -9,6 +9,7 @@ import { Board, emptyState } from './board'
 import type { Actor, Card } from './board'
 import { handleBoard, loadBoardState } from './boardApi'
 import { createService, realDeps } from './service'
+import { servePage } from './web'
 
 let clock = 1_000_000
 const fresh = () => new Board(emptyState(), () => clock)
@@ -148,15 +149,15 @@ test('over HTTP: the page and PWA files are served; the ui door needs the page h
   try {
     const page = await fetch(`${base}/board`)
     assert.equal(page.status, 200)
-    assert.match(page.headers.get('content-security-policy') ?? '', /connect-src 'self'/)
-    assert.match(await page.text(), /Agent Board/)
+    assert.match(await page.text(), /apple-touch-icon/, 'the board is the dashboard page, opened on its tab')
     assert.equal(JSON.parse(await (await fetch(`${base}/board/manifest.webmanifest`)).text()).display, 'standalone')
     const sw = await fetch(`${base}/board-sw.js`)
     assert.equal(sw.status, 200)
     assert.match(sw.headers.get('content-type') ?? '', /javascript/)
-    const html = await (await fetch(`${base}/board`)).text()
-    assert.match(html, /rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/)
-    assert.doesNotMatch(html, /prompt\(|alert\(/, 'forms are in-page dialogs, not browser popups')
+    const served = servePage('<html><head><meta charset="utf-8"></head><body><script>window.SHIPWATCH_DATA={}</script></body></html>', false)
+    assert.match(served, /window\.shipwatchBoard=/)
+    assert.doesNotMatch(served, /prompt\(|alert\(/, 'forms are in-page dialogs, not browser popups')
+    assert.ok(served.indexOf('shipwatchBoard=') < served.indexOf('window.SHIPWATCH_DATA='), 'the board script is ready before the page draws')
     assert.equal((await fetch(`${base}/icons/apple-touch-icon.png`)).status, 200)
 
     assert.equal((await call(`${base}/api/board/ui/state`, {}, {})).status, 403, 'page header required')

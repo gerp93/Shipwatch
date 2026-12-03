@@ -122,7 +122,7 @@ test('the server answers health, shows the report after the first read, and refu
     assert.match(html, /octo - Shipwatch/)
     assert.match(html, /connect-src 'self'/)
     assert.match(html, /rel="apple-touch-icon"/)
-    assert.ok(html.includes('"links":[{"label":"Agent Board","href":"/board"}]'), 'the Agent Board is a tab in the top navigation')
+    assert.ok(html.includes('"agentBoard":true'), 'the Agent Board is a tab inside the page')
     assert.ok(!html.includes('position:fixed;right:12px;bottom:12px'), 'the floating corner link is gone')
     const manifest = await fetch(`${base}/manifest.webmanifest`)
     assert.equal(manifest.status, 200)

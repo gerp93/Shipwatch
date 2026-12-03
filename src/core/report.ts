@@ -46,10 +46,10 @@ export type ReportData = {
   /** A small image as a `data:` address, shown beside the title. Optional; the pane's report has none. */
   logo?: string
   /**
-   * Other pages of the host, shown as extra tabs after the built-in ones (each is a link that leaves this page). The server
-   * lists the Agent Board here; the app and the Claude pane have no such page and leave it out, so they show no extra tab.
+   * Whether the host offers the Agent Board: shows a tab that mounts the board inside this page (the host's script provides
+   * `window.shipwatchBoard`). The app and the Claude pane have no board and leave it out, so they show no such tab.
    */
-  links?: { label: string; href: string }[]
+  agentBoard?: boolean
 }
 
 const BS = String.fromCharCode(92)

@@ -2,7 +2,7 @@
 
 Built in this repo (the ShipWatch server, `server/`):
 
-- **Board tab + PWA**: `/board` (a link sits on the dashboard page too), `/board/manifest.webmanifest`, `/board/sw.js`.
+- **Board tab + PWA**: the Agent Board is a tab inside the dashboard page (same header and tabs, no page load); `/board` opens that page on the board tab. `/board/manifest.webmanifest`, `/board-sw.js`.
   Lanes per repo, four columns (To do, Doing, Review, Done), amber cards for needs-owner, filters by agent and by needs-owner,
   card dialog with handoff, thread and activity, direct messages to a worker (logged on the card).
 - **Server rules** (`server/src/board.ts`): lane scoping on every read and write, "From owner" cards, handoff sections,

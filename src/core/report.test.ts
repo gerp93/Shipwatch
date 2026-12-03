@@ -91,10 +91,10 @@ test('merged has a purple of its own that a theme does not remap', () => {
   expect(html).toContain('.pill.recent{background:var(--merged)}')
 })
 
-test('pages of the host ride in the data as extra tabs, and a page made without them has none', () => {
-  const html = renderReport(data({ links: [{ label: 'Agent Board', href: '/board' }] }))
-  expect(html).toContain('"links":[{"label":"Agent Board","href":"/board"}]')
-  expect(renderReport(data())).not.toContain('"links"')
+test('the host can ask for an Agent Board tab, and a page made without it has none', () => {
+  const html = renderReport(data({ agentBoard: true }))
+  expect(html).toContain('"agentBoard":true')
+  expect(renderReport(data())).not.toContain('agentBoard"')
   // The tab bar is as wide as however many tabs there are, not a fixed three.
   expect(html).toContain('.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;')
 })
