@@ -47,7 +47,7 @@ export const servePage = (html: string, allowActions: boolean): string => {
   const withPolicy = html.replace(CSP_FROM, CSP_TO)
   const marker = '<script>window.SHIPWATCH_DATA='
   const at = withPolicy.indexOf(marker)
-  const script = `<script>${bridgeScript(allowActions)}</script>`
+  const script = `<script>${bridgeScript(allowActions)}</script><a href="/board" style="position:fixed;right:12px;bottom:12px;z-index:9;padding:6px 12px;border-radius:16px;background:#161b22;color:#58a6ff;border:1px solid #30363d;font:13px system-ui,sans-serif;text-decoration:none">Agent Board</a>`
   return at < 0 ? withPolicy.replace('</body>', `${script}</body>`) : `${withPolicy.slice(0, at)}${script}${withPolicy.slice(at)}`
 }
 

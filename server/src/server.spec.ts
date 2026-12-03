@@ -99,7 +99,7 @@ const stubs = (over: Partial<ServiceDeps> = {}): ServiceDeps => ({
 
 async function started(settingsOver: Partial<ServerSettings> = {}, depsOver: Partial<ServiceDeps> = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'shipwatch-server-'))
-  const service = createService({ dataDir, host: '127.0.0.1', port: 0, assetsDir: dataDir, allowActions: false, ...settingsOver }, stubs(depsOver))
+  const service = createService({ dataDir, host: '127.0.0.1', port: 0, assetsDir: dataDir, allowActions: false, boardToken: '', boardStallMs: 30 * 60_000, ...settingsOver }, stubs(depsOver))
   await new Promise<void>(resolve => service.server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(service.server.address() as AddressInfo).port}`
   return { service, base }

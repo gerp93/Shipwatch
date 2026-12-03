@@ -28,12 +28,15 @@ import type { MergeResult, Question } from '../../app/src/merge'
 import { errorPage, loadingPage, progressFraction } from '../../app/src/pages'
 
 import type { ServerSettings } from './settings'
+import { Board } from './board'
+import { handleBoard, loadBoardState, realPost, saveBoardState, sendWakes, tokenOk } from './boardApi'
+import { BOARD_CSP, boardPage, manifest, serviceWorker } from './boardPage'
 import { checkWrite, eventLine, iconFor, manifestJson, servePage, withHomeScreen } from './web'
 
 /** How often the dashboard is read again by itself (stretched when GitHub's allowance runs low), and how soon after a failed read. */
 const REFRESH_MS = 2 * 60_000
 const RETRY_AFTER_ERROR_MS = 5 * 60_000
-const MAX_BODY = 4096
+const MAX_BODY = 32_768
 
 /** What the service calls out to; tests replace these. */
 export type ServiceDeps = {
@@ -46,6 +49,8 @@ export type ServiceDeps = {
   closeFromReport: typeof closeFromReport
   /** Turn the timers off (tests drive the loop by hand). */
   timers: boolean
+  /** How a manager's wake address is called. */
+  post: (url: string, body: string) => Promise<unknown>
 }
 
 export const realDeps = (env: Record<string, string | undefined>): ServiceDeps => ({
@@ -57,12 +62,15 @@ export const realDeps = (env: Record<string, string | undefined>): ServiceDeps =
   mergeFromReport,
   closeFromReport,
   timers: true,
+  post: realPost,
 })
 
 export type Service = {
   server: Server
   /** Read GitHub now and update the page; resolves when that read is done. */
   refresh: () => Promise<void>
+  /** Run the crash backstop now. */
+  sweepBoard: () => Promise<void>
   stop: () => void
 }
 
@@ -90,6 +98,17 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
   let lastError: string | undefined
   /** PR changes (`repo#number:state`) the clock showed before the list did, already answered with an early read. */
   const chasedLag = new Set<string>()
+
+  // The Agent Board: its state is loaded from the data folder before the first request that needs it, and saved after every change.
+  let board: Board | undefined
+  const boardReady = async (): Promise<Board> => {
+    if (!board) {
+      const state = await loadBoardState(file('agent-board.json'))
+      const b = new Board(state, deps.now, () => void saveBoardState(file('agent-board.json'), state).catch(() => undefined))
+      board ??= b
+    }
+    return board
+  }
 
   const push = (method: string, ...args: unknown[]): void => {
     const line = eventLine(method, args)
@@ -322,8 +341,9 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
       req.on('error', () => resolve({}))
     })
 
-  const send = (res: ServerResponse, status: number, type: string, body: string): void => {
+  const send = (res: ServerResponse, status: number, type: string, body: string, extra: Record<string, string> = {}): void => {
     res.writeHead(status, {
+      ...extra,
       'Content-Type': type,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -334,9 +354,46 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
   }
   const sendJson = (res: ServerResponse, status: number, json: unknown): void => send(res, status, 'application/json; charset=utf-8', JSON.stringify(json))
 
+  const header = (req: IncomingMessage, name: string): string | undefined => (Array.isArray(req.headers[name]) ? req.headers[name]![0] : (req.headers[name] as string | undefined))
+
+  const sendBoardAsset = async (res: ServerResponse, path: string): Promise<boolean> => {
+    if (path === '/board') send(res, 200, 'text/html; charset=utf-8', boardPage(), { 'Content-Security-Policy': BOARD_CSP })
+    else if (path === '/board/manifest.webmanifest') send(res, 200, 'application/manifest+json', manifest)
+    else if (path === '/board/sw.js') send(res, 200, 'text/javascript; charset=utf-8', serviceWorker, { 'Service-Worker-Allowed': '/board' })
+    else if (path === '/board/icon.png') {
+      try {
+        const png = await readFile(join(settings.assetsDir, 'logo.png'))
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+        res.end(png)
+      } catch {
+        send(res, 404, 'text/plain; charset=utf-8', 'Not found\n')
+      }
+    } else return false
+    return true
+  }
+
+  /** The board's two doors: the page (acts as Kaleb, needs the page header) and the agent tools (need the board token). */
+  async function boardRequest(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+    const m = /^\/api\/board\/(ui|agent)\/([a-z_]+)$/.exec(path)
+    if (!m) return sendJson(res, 404, { ok: false, message: 'Not found.' })
+    const door = m[1] as 'ui' | 'agent'
+    const verdict = checkWrite({ method: req.method ?? '', header: name => header(req, name) })
+    if (door === 'ui' && !verdict.ok) return sendJson(res, verdict.status, { ok: false, message: verdict.message })
+    if (door === 'agent') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, message: 'POST only.' })
+      if (!settings.boardToken) return sendJson(res, 403, { ok: false, message: 'The agent door is shut: set SHIPWATCH_BOARD_TOKEN.' })
+      if (!tokenOk(settings.boardToken, header(req, 'authorization'))) return sendJson(res, 401, { ok: false, message: 'Bad or missing board token.' })
+    }
+    const r = handleBoard(await boardReady(), door, m[2]!, await readBody(req))
+    if (r.wakes.length) void sendWakes(r.wakes, deps.post)
+    sendJson(res, r.status, r.json)
+  }
+
   const server = createServer((req, res) => {
     void (async () => {
-      const path = (req.url ?? '/').split('?')[0]
+      const path = (req.url ?? '/').split('?')[0]!
+      if (req.method === 'GET' && path.startsWith('/board') && (await sendBoardAsset(res, path))) return
+      if (path.startsWith('/api/board/')) return boardRequest(req, res, path)
       if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', withHomeScreen(await currentPage()))
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, 'text/plain; charset=utf-8', 'ok\n')
       if (req.method === 'GET' && path === '/manifest.webmanifest') return send(res, 200, 'application/manifest+json; charset=utf-8', manifestJson())
@@ -366,13 +423,22 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
     })
   })
 
+  /** The crash backstop: every minute, cards whose worker has gone quiet are flagged and the lane's manager is told. */
+  let sweeper: NodeJS.Timeout | undefined
+  const sweepBoard = async (): Promise<void> => {
+    const { wakes } = (await boardReady()).sweep(settings.boardStallMs)
+    if (wakes.length) await sendWakes(wakes, deps.post)
+  }
+  if (deps.timers) sweeper = setInterval(() => void sweepBoard().catch(() => undefined), 60_000)
+
   if (deps.timers) heartbeat = setInterval(() => { for (const c of clients) c.write(': keep-alive\n\n') }, 25_000)
 
   return {
     server,
     refresh,
+    sweepBoard,
     stop: () => {
-      for (const t of [refreshTimer, recentTimer, heartbeat]) if (t) clearTimeout(t)
+      for (const t of [refreshTimer, recentTimer, heartbeat, sweeper]) if (t) clearTimeout(t)
       for (const c of clients) c.end()
       server.close()
     },
