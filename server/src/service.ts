@@ -384,7 +384,13 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
       if (!settings.boardToken) return sendJson(res, 403, { ok: false, message: 'The agent door is shut: set SHIPWATCH_BOARD_TOKEN.' })
       if (!tokenOk(settings.boardToken, header(req, 'authorization'))) return sendJson(res, 401, { ok: false, message: 'Bad or missing board token.' })
     }
-    const r = handleBoard(await boardReady(), door, m[2]!, await readBody(req), settings.boardOwnerName)
+    const board = await boardReady()
+    // A lane for every repo the dashboard tracks, so the page never starts empty and new repos get one without a visit to "New lane".
+    if (door === 'ui' && m[2] === 'state') {
+      const tracked = lastRead ?? (await loadSavedDashboard(file('board.json')))
+      if (tracked) board.syncLanes(tracked.owner, tracked.repos.map(r => r.name))
+    }
+    const r = handleBoard(board, door, m[2]!, await readBody(req), settings.boardOwnerName)
     if (r.wakes.length) void sendWakes(r.wakes, deps.post)
     sendJson(res, r.status, r.json)
   }
