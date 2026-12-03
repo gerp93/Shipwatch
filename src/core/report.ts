@@ -45,6 +45,11 @@ export type ReportData = {
   api?: ApiLimits
   /** A small image as a `data:` address, shown beside the title. Optional; the pane's report has none. */
   logo?: string
+  /**
+   * Other pages of the host, shown as extra tabs after the built-in ones (each is a link that leaves this page). The server
+   * lists the Agent Board here; the app and the Claude pane have no such page and leave it out, so they show no extra tab.
+   */
+  links?: { label: string; href: string }[]
 }
 
 const BS = String.fromCharCode(92)
@@ -88,7 +93,8 @@ table.compact{width:100%;min-width:340px}.fill{flex:1;min-width:340px}
 .banner{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px 14px;margin:8px 0}.banner.bad{border-color:var(--fail)}.banner .part+.part{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0}.meter>div{height:100%;width:0;background:var(--ready);transition:width .4s}
 .meter[data-indeterminate]>div{width:30%;animation:slide 1.2s ease-in-out infinite}@keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);margin:4px 0 14px;border-bottom:1px solid var(--line)}
+.tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:4px 0 14px;border-bottom:1px solid var(--line)}
+a.tab{text-decoration:none}
 .tab{font:inherit;text-align:center;padding:10px 12px;background:none;color:var(--dim);border:0;border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer}
 .tab:hover{background:var(--card);color:var(--fg)}.tab.on{color:var(--fg);font-weight:600;border-bottom-color:var(--accent)}
 label.check{display:inline-flex;align-items:center;gap:4px;color:var(--dim);cursor:pointer;white-space:nowrap}label.check input{accent-color:var(--accent)}

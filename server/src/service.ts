@@ -184,6 +184,7 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
       api: lastApi,
       nextRefreshAt,
       logo: await readLogo(),
+      links: [{ label: 'Agent Board', href: '/board' }],
     }
     onScreen = { owner: saved.owner, prs: new Set(saved.repos.flatMap(r => r.prs.map(p => `${r.name}#${p.number}`))) }
     return servePage(renderReport(data), settings.allowActions)
