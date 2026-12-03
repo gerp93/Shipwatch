@@ -141,6 +141,28 @@ export class Board {
     return this.done(lane)
   }
 
+  /**
+   * A lane for each repo the dashboard tracks, added when it is missing (matched ignoring case, with or without the owner
+   * in front, so a lane made by hand for the same repo counts). Returns how many were added.
+   */
+  syncLanes(owner: string, names: readonly string[]): number {
+    let added = 0
+    for (const name of names) {
+      const n = name.trim().toLowerCase()
+      if (!n || n.length > 100) continue
+      const has = this.state.lanes.some(l => {
+        const r = l.repo.toLowerCase()
+        return r === n || r.endsWith(`/${n}`)
+      })
+      if (has) continue
+      this.state.lanes.push({ id: newId(), repo: `${owner}/${name}`, name })
+      this.log(null, 'lane_created', 'sync')
+      added++
+    }
+    if (added) this.onChange()
+    return added
+  }
+
   createCard(actor: Actor, input: { laneId?: unknown; title?: unknown; body?: unknown }): Result<Card> {
     const laneId = clip(input.laneId, 100)
     const lane = this.lane(laneId)

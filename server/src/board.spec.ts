@@ -208,3 +208,11 @@ test('a saved board with the old flag names loads with the neutral ones', async 
   const st = await loadBoardState(file)
   assert.deepEqual(st.cards[0], { id: '1', needsOwner: true, fromOwner: true })
 })
+
+test('a lane appears for every tracked repo once, matching hand-made lanes with or without the owner', () => {
+  const b = fresh()
+  ok(b.createLane(owner, 'Shipwatch', 'ShipWatch'))
+  assert.equal(b.syncLanes('octo', ['Shipwatch', 'api', 'web']), 2)
+  assert.equal(b.syncLanes('octo', ['shipwatch', 'API', 'web']), 0, 'second pass adds nothing')
+  assert.deepEqual(b.state.lanes.map(l => l.repo), ['Shipwatch', 'octo/api', 'octo/web'])
+})

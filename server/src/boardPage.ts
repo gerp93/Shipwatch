@@ -64,6 +64,10 @@ export const boardCss = `.ab .dim{color:var(--dim)}
 .ab .tag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 7px}
 .ab .tag.amber{border-color:var(--running);color:var(--running)}
 .ab .tag.red{border-color:var(--fail);color:var(--fail)}
+.ab .card{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.ab .col.drop{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+.ab .card.lifted{opacity:.35}
+.abghost{position:fixed;z-index:2147483647;pointer-events:none;box-shadow:0 8px 24px color-mix(in srgb,var(--fg) 30%,transparent);background:var(--bg);color:var(--fg);border:1px solid var(--accent);border-left:4px solid var(--accent);border-radius:6px;padding:8px 10px;font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .ab .hint{padding:32px 16px;text-align:center;border:1px dashed var(--line);border-radius:8px;color:var(--dim)}
 .ab .msgline{color:var(--fail);min-height:20px;margin:0 0 6px}
 dialog.ab{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:0;width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 24px)}
@@ -90,7 +94,7 @@ dialog.ab{width:100%;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0}
 @media(prefers-reduced-motion:no-preference){.ab .card,.ab button{transition:border-color .12s}}`
 
 export const boardScript = `(function(){
-var R={},KEEP={needs:false,agent:''}
+var R={},KEEP={needs:false,agent:''},DRAGGED=false,DRAGGING=false
 var S={lanes:[],cards:[],messages:[],sessions:[],events:[]},OWNER='Owner',LOADED=false
 var NAMES={todo:'To do',doing:'Doing',review:'Review',done:'Done'},ORDER=['todo','doing','review','done']
 var $=function(i){return document.getElementById(i)}
@@ -117,15 +121,39 @@ function draw(){
     var cols=el('div','cols'),total=0
     ORDER.forEach(function(s){
       var list=S.cards.filter(function(c){return c.laneId===l.id&&c.status===s&&visible(c)});total+=list.length
-      var col=el('div','col'),h3=el('h3',null,NAMES[s]);h3.appendChild(el('span',null,String(list.length)));col.appendChild(h3)
+      var col=el('div','col'),h3=el('h3',null,NAMES[s]);col.setAttribute('data-lane',l.id);col.setAttribute('data-status',s);h3.appendChild(el('span',null,String(list.length)));col.appendChild(h3)
       if(!list.length)col.appendChild(el('div','empty',s==='todo'?'Nothing waiting':'Empty'))
       list.forEach(function(c){
         var d=el('button','card'+(c.needsOwner?' amber':'')+(c.stalled?' stalled':''));d.type='button';d.appendChild(el('div','t',c.title))
         var m=el('div','meta');if(c.fromOwner)m.appendChild(el('span','tag','From '+OWNER.toLowerCase()))
         if(c.needsOwner)m.appendChild(el('span','tag amber','Needs '+OWNER.toLowerCase()));if(c.stalled)m.appendChild(el('span','tag red','Stalled'))
-        m.appendChild(el('span',null,c.assignedAgent||'Unassigned'));d.appendChild(m);d.onclick=function(){openCard(c.id)};col.appendChild(d)})
+        m.appendChild(el('span',null,c.assignedAgent||'Unassigned'));d.appendChild(m);d.onclick=function(){if(DRAGGED){DRAGGED=false;return}openCard(c.id)};dragify(d,c);col.appendChild(d)})
       cols.appendChild(col)})
     box.appendChild(cols);b.appendChild(box)})
+}
+/* ---- drag a card to another column of its lane: mouse at once, touch after a short hold so the page still scrolls ---- */
+function dragify(node,c){
+  node.addEventListener('pointerdown',function(e){
+    if(e.button>0)return
+    var sx=e.clientX,sy=e.clientY,touch=e.pointerType==='touch',on=false,ghost=null,over=null,timer=null,dx=0,dy=0
+    function colAt(x,y){var t=document.elementFromPoint(x,y);var col=t&&t.closest?t.closest('.ab .col'):null;return col&&col.getAttribute('data-lane')===c.laneId?col:null}
+    function start(){on=true;var r=node.getBoundingClientRect();dx=sx-r.left;dy=sy-r.top;DRAGGING=true;ghost=document.createElement('div');ghost.className='abghost';ghost.textContent=c.title;ghost.style.width=r.width+'px';document.body.appendChild(ghost);node.classList.add('lifted');place(sx,sy)}
+    function place(x,y){ghost.style.left=(x-dx)+'px';ghost.style.top=(y-dy)+'px'}
+    function mark(col){if(over&&over!==col)over.classList.remove('drop');over=col;if(col)col.classList.add('drop')}
+    function move(ev){
+      if(!on){var far=Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy);if(touch){if(far>8)finish(true);return}if(far<6)return;start()}
+      ev.preventDefault();place(ev.clientX,ev.clientY);ghost.style.display='none';var col=colAt(ev.clientX,ev.clientY);ghost.style.display='';mark(col)}
+    function block(ev){if(on)ev.preventDefault()}
+    function finish(cancel){
+      clearTimeout(timer);document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancelFn);document.removeEventListener('touchmove',block)
+      DRAGGING=false;if(ghost)ghost.remove();node.classList.remove('lifted');var target=over;mark(null)
+      if(on){DRAGGED=true;setTimeout(function(){DRAGGED=false},0)}
+      if(on&&!cancel&&target){var s=target.getAttribute('data-status');if(s&&s!==c.status){c.status=s;draw();act('move',{id:c.id,status:s})}}}
+    function up(){finish(false)}
+    function cancelFn(){finish(true)}
+    document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancelFn);document.addEventListener('touchmove',block,{passive:false})
+    if(touch)timer=setTimeout(function(){start();if(navigator.vibrate)try{navigator.vibrate(15)}catch(x){}},320)
+  })
 }
 /* ---- dialogs: one <dialog>, rebuilt for each form ---- */
 function shell(title){var d=DLG();d.textContent='';var w=el('div','dlg'),h=el('h2',null,title);h.id='dlgTitle';w.appendChild(h);d.appendChild(w);return w}
@@ -198,7 +226,7 @@ function mount(root){
   needs.onclick=function(){var on=needs.getAttribute('aria-pressed')!=='true';needs.setAttribute('aria-pressed',on?'true':'false');KEEP.needs=on;draw()}
   draw();load()
 }
-setInterval(function(){if(R.board&&R.board.isConnected&&!DLG().open)load()},10000)
+setInterval(function(){if(R.board&&R.board.isConnected&&!DRAGGING&&!DLG().open)load()},10000)
 window.shipwatchBoard={mount:mount}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/board-sw.js',{scope:'/board',updateViaCache:'none'}).catch(function(){})
 })()
