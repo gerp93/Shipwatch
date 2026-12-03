@@ -42,7 +42,7 @@ test('the served page lets the page reach this server only, and the bridge comes
 test('every page gets the home-screen tags, and its policy opens only for this server\'s icons and manifest', () => {
   const report = withHomeScreen(servePage(REPORT, false))
   assert.match(report, /<meta charset="utf-8">/)
-  assert.match(report, /rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/)
+  assert.match(report, /rel="apple-touch-icon" href="\/icons\/apple-touch-icon-v2\.png"/, 'versioned, so iOS fetches the current artwork instead of its cached icon')
   assert.match(report, /rel="manifest" href="\/manifest\.webmanifest"/)
   assert.match(report, /name="theme-color"/)
   assert.match(report, /manifest-src 'self'/)
@@ -127,7 +127,7 @@ test('the server answers health, shows the report after the first read, and refu
     const manifest = await fetch(`${base}/manifest.webmanifest`)
     assert.equal(manifest.status, 200)
     assert.match(manifest.headers.get('content-type') ?? '', /application\/manifest\+json/)
-    for (const path of ['/icons/apple-touch-icon.png', '/apple-touch-icon.png', '/favicon.ico', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png']) {
+    for (const path of ['/icons/apple-touch-icon-v2.png', '/icons/favicon-32-v2.png', '/icons/icon-192-v2.png', '/icons/icon-512-v2.png', '/icons/maskable-512-v2.png', '/icons/apple-touch-icon.png', '/apple-touch-icon.png', '/favicon.ico', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png']) {
       const r = await fetch(`${base}${path}`)
       assert.equal(r.status, 200, path)
       assert.equal(r.headers.get('content-type'), 'image/png', path)

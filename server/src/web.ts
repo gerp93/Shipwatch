@@ -57,8 +57,20 @@ export const servePage = (html: string, allowActions: boolean): string => {
 /** The report page's own colour, so the browser bar and the home-screen splash match it. */
 const THEME_COLOR = '#0d1117'
 
-/** Where each home-screen file is served and what it is. `/favicon.ico` and `/apple-touch-icon.png` are what browsers ask for with no tag at all. */
+/**
+ * Where each home-screen file is served and what it is. `/favicon.ico` and `/apple-touch-icon.png` are what browsers ask for with no tag at all.
+ *
+ * The pages and manifests point at the `-v2` paths. iOS keeps its own cache of touch icons by URL, and deleting the home-screen app does not
+ * clear it, so after the icon artwork changed a re-added app still got the old picture. A new URL is the one thing that always gets a fresh
+ * fetch: whenever the artwork changes again, bump the suffix here, in `HEAD_TAGS`, the manifest, and the board manifest (boardPage.ts).
+ * The unversioned paths stay as aliases for anything that has them saved.
+ */
 const ICON_ROUTES: Readonly<Record<string, string>> = {
+  '/icons/favicon-32-v2.png': 'favicon-32',
+  '/icons/apple-touch-icon-v2.png': 'apple-touch-icon',
+  '/icons/icon-192-v2.png': 'icon-192',
+  '/icons/icon-512-v2.png': 'icon-512',
+  '/icons/maskable-512-v2.png': 'maskable-512',
   '/icons/favicon-32.png': 'favicon-32',
   '/favicon.ico': 'favicon-32',
   '/icons/apple-touch-icon.png': 'apple-touch-icon',
@@ -88,15 +100,15 @@ export const manifestJson = (): string =>
     background_color: THEME_COLOR,
     theme_color: THEME_COLOR,
     icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/icon-192-v2.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512-v2.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512-v2.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   })
 
 const HEAD_TAGS =
-  '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">' +
-  '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">' +
+  '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32-v2.png">' +
+  '<link rel="apple-touch-icon" href="/icons/apple-touch-icon-v2.png">' +
   '<link rel="manifest" href="/manifest.webmanifest">' +
   `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${THEME_COLOR}">` +
   '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">' +

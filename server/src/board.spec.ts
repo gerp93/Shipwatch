@@ -158,7 +158,8 @@ test('over HTTP: the page and PWA files are served; the ui door needs the page h
     assert.match(served, /window\.shipwatchBoard=/)
     assert.doesNotMatch(served, /prompt\(|alert\(/, 'forms are in-page dialogs, not browser popups')
     assert.ok(served.indexOf('shipwatchBoard=') < served.indexOf('window.SHIPWATCH_DATA='), 'the board script is ready before the page draws')
-    assert.equal((await fetch(`${base}/icons/apple-touch-icon.png`)).status, 200)
+    assert.equal((await fetch(`${base}/icons/apple-touch-icon-v2.png`)).status, 200)
+    assert.match(JSON.stringify(JSON.parse(await (await fetch(`${base}/board/manifest.webmanifest`)).text()).icons), /icon-512-v2\.png/, 'the board manifest points at the versioned icons')
 
     assert.equal((await call(`${base}/api/board/ui/state`, {}, {})).status, 403, 'page header required')
     const lane = (await (await call(`${base}/api/board/ui/create_lane`, { repo: 'o/a', name: 'A' }, { 'X-Shipwatch': '1' })).json()) as { result: { id: string } }
