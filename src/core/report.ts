@@ -149,7 +149,9 @@ table.sticky1 td:first-child{white-space:nowrap;max-width:42vw;overflow:hidden;t
 .chip-api.low{color:var(--running);border-color:var(--running)}.chip-api.critical{color:var(--fail);border-color:var(--fail)}
 .logo{height:36px;width:auto;margin-right:4px}
 /* The logo is the wide telescope mark. On a desktop-width page it is bigger (so the lettering reads) and the title row is centred on it instead of hanging off the text baseline; the phone layout above is unchanged. */
-@media (min-width:721px){.logo{height:60px;margin-right:10px}header.topbar .title{align-items:center}}
+@media (min-width:721px){.logo{height:60px;margin-right:10px}header.topbar .title{align-items:center}
+/* The logo already says "Shipwatch", so the name beside it is visually hidden (still read aloud). Phones keep it: the logo is too small there to read. */
+header.topbar .title.has-logo .brand{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 select.theme{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
 /* Charts take their text colour from the page so they stay readable on any theme. */
 body{--chart-fg:var(--fg);--chart-strong:var(--fg);--chart-dim:var(--dim);--clock-a:var(--accent);--clock-b:var(--merged)}

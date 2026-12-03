@@ -898,9 +898,10 @@ function draw(): void {
       { class: 'topbar' },
       el(
         'div',
-        { class: 'title' },
+        { class: data.logo ? 'title has-logo' : 'title' },
         data.logo ? el('img', { class: 'logo', src: data.logo, alt: '' }) : null,
-        el('h1', {}, `${owner} · Shipwatch`),
+        // The logo spells out "Shipwatch", so on a desktop-width page the name is hidden from sight but stays in the page for screen readers (see .has-logo .brand in the core's styles).
+        el('h1', {}, owner, el('span', { class: 'brand' }, ' · Shipwatch')),
         el('span', { class: 'dim small', title: `Read from GitHub ${new Date(data.generatedAt).toLocaleString()}` }, `Updated ${updatedLabel(data.generatedAt)}`),
       ),
       el('span', { class: 'grow' }),
