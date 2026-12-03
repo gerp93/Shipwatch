@@ -66,7 +66,7 @@ jobs:
   plugin:
     needs: version
     if: ${{ needs.version.outputs.new_tag != '' }}
-    uses: gerp93/KVG_Standards/.github/workflows/release-claude-plugin.yml@main
+    uses: kvgenius/KVG_Standards/.github/workflows/release-claude-plugin.yml@main
     with:
       version: ${{ needs.version.outputs.new_tag }}
       plugin_name: shipwatch # as listed in .claude-plugin/marketplace.json
@@ -77,7 +77,7 @@ jobs:
     # After the plugin job, which creates the release the installers are added to.
     needs: [version, changes, plugin]
     if: ${{ needs.version.outputs.new_tag != '' && needs.changes.outputs.app == 'true' }}
-    uses: gerp93/KVG_Standards/.github/workflows/release-electron.yml@main
+    uses: kvgenius/KVG_Standards/.github/workflows/release-electron.yml@main
     with:
       version: ${{ needs.version.outputs.new_tag }}
       app_dir: app
@@ -90,7 +90,7 @@ jobs:
     # touched it or code it shares. After the plugin job, which creates the release the package is added to.
     needs: [version, changes, plugin]
     if: ${{ needs.version.outputs.new_tag != '' && needs.changes.outputs.server == 'true' }}
-    uses: gerp93/KVG_Standards/.github/workflows/release-node-deb.yml@main
+    uses: kvgenius/KVG_Standards/.github/workflows/release-node-deb.yml@main
     with:
       version: ${{ needs.version.outputs.new_tag }}
       package_name: shipwatch-server
