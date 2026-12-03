@@ -131,12 +131,12 @@ function draw(){
       cols.appendChild(col)})
     box.appendChild(cols);b.appendChild(box)})
 }
-/* ---- drag a card to another column of its lane: mouse at once, touch after a short hold so the page still scrolls ---- */
+/* ---- drag a card to any column of any lane: mouse at once, touch after a short hold so the page still scrolls ---- */
 function dragify(node,c){
   node.addEventListener('pointerdown',function(e){
     if(e.button>0)return
     var sx=e.clientX,sy=e.clientY,touch=e.pointerType==='touch',on=false,ghost=null,over=null,timer=null,dx=0,dy=0
-    function colAt(x,y){var t=document.elementFromPoint(x,y);var col=t&&t.closest?t.closest('.ab .col'):null;return col&&col.getAttribute('data-lane')===c.laneId?col:null}
+    function colAt(x,y){var t=document.elementFromPoint(x,y);var col=t&&t.closest?t.closest('.ab .col'):null;return col||null}
     function start(){on=true;var r=node.getBoundingClientRect();dx=sx-r.left;dy=sy-r.top;DRAGGING=true;ghost=document.createElement('div');ghost.className='abghost';ghost.textContent=c.title;ghost.style.width=r.width+'px';document.body.appendChild(ghost);node.classList.add('lifted');place(sx,sy)}
     function place(x,y){ghost.style.left=(x-dx)+'px';ghost.style.top=(y-dy)+'px'}
     function mark(col){if(over&&over!==col)over.classList.remove('drop');over=col;if(col)col.classList.add('drop')}
@@ -148,7 +148,7 @@ function dragify(node,c){
       clearTimeout(timer);document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancelFn);document.removeEventListener('touchmove',block)
       DRAGGING=false;if(ghost)ghost.remove();node.classList.remove('lifted');var target=over;mark(null)
       if(on){DRAGGED=true;setTimeout(function(){DRAGGED=false},0)}
-      if(on&&!cancel&&target){var s=target.getAttribute('data-status');if(s&&s!==c.status){c.status=s;draw();act('move',{id:c.id,status:s})}}}
+      if(on&&!cancel&&target){var s=target.getAttribute('data-status'),ln=target.getAttribute('data-lane');if(s&&(s!==c.status||ln!==c.laneId)){var body={id:c.id,status:s};if(ln!==c.laneId){body.laneId=ln;c.laneId=ln;c.assignedAgent=null}c.status=s;draw();act('move',body)}}}
     function up(){finish(false)}
     function cancelFn(){finish(true)}
     document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancelFn);document.addEventListener('touchmove',block,{passive:false})
