@@ -231,3 +231,11 @@ test('only the owner or controller moves a card to another lane; its agent is cl
   assert.equal(r.ok && r.wakes[0]?.payload.repo, 'o/c')
   assert.equal(b.moveToLane(owner, card.id, 'nope').ok, false)
 })
+
+test('the Board page hides lanes with no open work unless asked, and shows them while a card is dragged', async () => {
+  const { boardScript } = await import('./boardPage')
+  assert.match(boardScript, /c\.status!=='done'&&visible\(c\)/)
+  assert.match(boardScript, /!work&&!KEEP\.empty&&!DRAGGING/)
+  assert.match(boardScript, /Empty lanes/)
+  assert.match(boardScript, /DRAGGING=true;draw\(\)/)
+})
