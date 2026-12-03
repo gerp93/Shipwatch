@@ -130,11 +130,20 @@ const button = (label: string, active: boolean, onclick: () => void): HTMLElemen
   el('button', { class: active ? 'btn on' : 'btn', onclick }, label)
 
 /** One of the two tabs under the header; the selected one is marked for screen readers as well as by its look. */
-const tab = (label: string, selected: boolean, onclick: () => void): HTMLElement =>
-  el('button', { class: selected ? 'tab on' : 'tab', role: 'tab', 'aria-selected': selected ? 'true' : 'false', onclick }, label)
+const tab = (label: string, selected: boolean, onclick: () => void, extra: Child = null): HTMLElement =>
+  el('button', { class: selected ? 'tab on' : 'tab', role: 'tab', 'aria-selected': selected ? 'true' : 'false', onclick }, label, extra)
+
+/** When the data was read, short: the time alone when it was today, else the date and time. */
+const updatedLabel = (ms: number): string => {
+  const d = new Date(ms)
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`
+}
 
 /** Switches tab. With the Agent Board offered the address follows (/board or /), so a reload or bookmark lands on the same tab. */
 const showView = (view: State['view']): void => {
+  // Another tab starts at its top; tapping the open tab again (on a phone, the bar at the bottom) also scrolls back up.
+  if (view !== state.view || window.scrollY > 0) window.scrollTo(0, 0)
   state.view = view
   if (data.agentBoard) {
     try {
@@ -156,8 +165,33 @@ const agentBoard = (): HTMLElement => {
   return box
 }
 
+/** A column heading that sorts by its column: a real button inside, so it works from the keyboard, and `aria-sort` on the sorted one. */
 const th = (label: string, key: string, sort: Sort, set: (key: string) => void): HTMLElement =>
-  el('th', { class: 'sortable', onclick: () => set(key) }, label + (sort.key === key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''))
+  el(
+    'th',
+    { class: 'sortable', 'aria-sort': sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined },
+    el('button', { type: 'button', onclick: () => set(key) }, label + (sort.key === key ? (sort.dir === 1 ? ' ▲' : ' ▼') : '')),
+  )
+
+/** A table row that opens something: clickable, and reachable with Tab and opened with Enter or Space. */
+const clickRow = (cls: string, open: () => void): Record<string, unknown> => ({
+  class: cls,
+  tabindex: '0',
+  onclick: open,
+  onkeydown: (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      open()
+    }
+  },
+})
+
+/** A table in a box of its own that scrolls sideways when it is wider than the screen, so the page itself never does. */
+const scrollBox = (table: HTMLElement): HTMLElement => el('div', { class: 'tablewrap' }, table)
+
+/** Two or more buttons that pick one of a few options, drawn joined together. */
+const segmented = (label: string, options: Array<{ text: string; on: boolean; pick: () => void }>): HTMLElement =>
+  el('span', { class: 'seg', role: 'group', 'aria-label': label }, ...options.map(o => el('button', { class: o.on ? 'btn on' : 'btn', 'aria-pressed': o.on ? 'true' : 'false', onclick: o.pick }, o.text)))
 
 const compare = (x: string | number, y: string | number): number => (x < y ? -1 : x > y ? 1 : 0)
 
@@ -179,10 +213,10 @@ const bridge = (
  */
 const prActions = (repo: string, p: PrView): Child => {
   if (!bridge) return null
-  const note = el('span', { class: 'dim' })
+  const note = el('span', { class: 'dim small', role: 'status', 'aria-live': 'polite' })
   const buttons: HTMLElement[] = []
-  const button = (label: string, title: string, ask: () => Promise<{ ok: boolean; message: string }>): HTMLElement => {
-    const btn = el('button', { class: 'btn', title }, label)
+  const button = (label: string, title: string, ask: () => Promise<{ ok: boolean; message: string }>, cls = 'btn sm'): HTMLElement => {
+    const btn = el('button', { class: cls, title, 'aria-label': `${label}: #${p.number} ${p.title}` }, label)
     btn.addEventListener('click', async () => {
       buttons.forEach(b => b.setAttribute('disabled', ''))
       note.textContent = ' Working...'
@@ -202,11 +236,11 @@ const prActions = (repo: string, p: PrView): Child => {
   const mergePr = bridge.mergePr
   if (mergePr && !p.parked && !p.hasConflict && p.checks !== 'failing') {
     const waiting = p.checks === 'running'
-    out.push(' ', button(waiting ? 'Merge when checks pass' : 'Merge', waiting ? 'Merges when its checks pass' : 'Merge this PR', () => mergePr(repo, p.number)))
+    out.push(button(waiting ? 'Merge when checks pass' : 'Merge', waiting ? 'Merges when its checks pass' : 'Merge this PR', () => mergePr(repo, p.number), waiting ? 'btn sm' : 'btn sm go'))
   }
   const closePr = bridge.closePr
-  if (closePr) out.push(' ', button('Close', 'Close this PR without merging it', () => closePr(repo, p.number)))
-  return out.length ? el('span', {}, ...out, note) : null
+  if (closePr) out.push(button('Close', 'Close this PR without merging it', () => closePr(repo, p.number), 'btn sm quiet'))
+  return out.length ? el('span', { class: 'acts' }, ...out, note) : null
 }
 
 // ---- Dashboard ---------------------------------------------------------------------------------------------
@@ -242,18 +276,26 @@ function dashboard(): HTMLElement {
     clockPanel(() => (state.drafts ? data.recentPrs : data.recentPrs?.filter(p => !p.parked))),
     el(
       'div',
-      { class: 'row wrap' },
+      { class: 'filters' },
       el('input', {
         class: 'search',
+        type: 'search',
         placeholder: 'Filter repos',
+        'aria-label': 'Filter repos by name',
+        autocomplete: 'off',
+        spellcheck: 'false',
         value: state.q,
         oninput: (e: Event) => {
           state.q = (e.target as HTMLInputElement).value
           drawKeepFocus('.search')
         },
       }),
-      button(`All ${inView.length}`, state.level === 'all', () => ((state.level = 'all'), draw())),
-      ...[...counts].map(([l, n]) => button(`${l} ${n}`, state.level === l, () => ((state.level = l), draw()))),
+      el(
+        'div',
+        { class: 'row wrap scroller', role: 'group', 'aria-label': 'Show repos by status' },
+        button(`All ${inView.length}`, state.level === 'all', () => ((state.level = 'all'), draw())),
+        ...[...counts].map(([l, n]) => button(`${l} ${n}`, state.level === l, () => ((state.level = l), draw()))),
+      ),
       el('span', { class: 'grow' }),
       el(
         'label',
@@ -271,9 +313,9 @@ function dashboard(): HTMLElement {
         ` Include drafts${state.drafts || draftOnly === 0 ? '' : ` (${draftOnly} draft-only ${draftOnly === 1 ? 'repo' : 'repos'} hidden)`}`,
       ),
     ),
-    el(
+    scrollBox(el(
       'table',
-      {},
+      { class: 'repos' },
       el(
         'thead',
         {},
@@ -295,22 +337,27 @@ function dashboard(): HTMLElement {
             'tr',
             { class: `lv-${r.level}` },
             el('td', { class: 'pills' }, ...(r.isInfra ? [el('span', { class: `pill ${r.level}` }, 'Runner outage')] : pillsOf(r).map(p => el('span', { class: `pill ${p.cls}` }, p.text)))),
-            el('td', {}, el('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.name), r.headline ? el('div', { class: 'dim' }, r.headline) : null),
-            el('td', { class: 'where' }, el('div', { class: 'steps' }, ...r.steps.map((s, i) => el('span', { class: `step ${s}`, title: `${STEP_NAMES[i]}: ${s}` }, STEP_NAMES[i])))),
+            el('td', { class: 'repo' }, el('a', { href: r.url, target: '_blank', rel: 'noopener' }, r.name), r.headline ? el('div', { class: 'dim' }, r.headline) : null),
+            el('td', { class: 'where' }, el('div', { class: 'steps', 'aria-label': 'Where it is' }, ...r.steps.map((s, i) => el('span', { class: `step ${s}`, title: `${STEP_NAMES[i]}: ${s}` }, STEP_NAMES[i])))),
             el(
               'td',
-              {},
+              { class: openPrs(r).length ? 'prs' : 'prs none' },
               ...(openPrs(r).length
                 ? openPrs(r).map(p =>
-                    el('div', {}, el('a', { href: p.url, target: '_blank', rel: 'noopener' }, `#${p.number}`), ` ${p.title}`, p.isDraft ? el('span', { class: 'dim' }, ' draft') : p.parked ? el('span', { class: 'dim' }, ' set aside') : null, prActions(r.name, p)),
+                    el(
+                      'div',
+                      { class: 'pr' },
+                      el('span', {}, el('a', { href: p.url, target: '_blank', rel: 'noopener' }, `#${p.number}`), ` ${p.title}`, p.isDraft ? el('span', { class: 'dim' }, ' · draft') : p.parked ? el('span', { class: 'dim' }, ' · set aside') : null),
+                      prActions(r.name, p),
+                    ),
                   )
                 : [el('span', { class: 'dim' }, '-')]),
             ),
-            el('td', { class: 'dim' }, ago(r.pushedAt)),
+            el('td', { class: 'dim push', title: r.pushedAt ? `Last push ${new Date(r.pushedAt).toLocaleString()}` : undefined }, ago(r.pushedAt)),
           ),
         ),
       ),
-    ),
+    )),
     repos.length === 0 ? el('p', { class: 'dim' }, 'No repos match.') : null,
   )
 }
@@ -536,14 +583,18 @@ function stats(): HTMLElement {
     {},
     el(
       'div',
-      { class: 'row wrap' },
+      { class: 'row wrap scroller', role: 'group', 'aria-label': 'Date range' },
       ...RANGES.map(d => button(rangeLabel(d), state.range === d, () => ((state.range = d), draw()))),
-      el('span', { class: 'dim' }, `${new Date(sinceMs).toLocaleDateString()} to ${new Date(data.generatedAt).toLocaleDateString()}`),
     ),
+    el('div', { class: 'dim small' }, `${new Date(sinceMs).toLocaleDateString()} to ${new Date(data.generatedAt).toLocaleDateString()}`),
     el(
       'div',
       { class: 'row wrap' },
-      button(state.mode === 'combined' ? 'All AIs' : 'Each AI', true, () => ((state.mode = state.mode === 'combined' ? 'separate' : 'combined'), draw())),
+      el('span', { class: 'label' }, 'AI'),
+      segmented('How to show the AIs', [
+        { text: 'Together', on: state.mode === 'combined', pick: () => ((state.mode = 'combined'), draw()) },
+        { text: 'Each AI', on: state.mode === 'separate', pick: () => ((state.mode = 'separate'), draw()) },
+      ]),
       // One switch per AI, only while they are shown one by one.
       ...(state.mode === 'separate' ? ais : []).map(ai =>
         button(`${state.hidden.includes(ai) ? '○' : '●'} ${ai}`, !state.hidden.includes(ai), () => {
@@ -556,7 +607,11 @@ function stats(): HTMLElement {
       ? el(
           'div',
           { class: 'row wrap' },
-          button(state.humans === 'combined' ? 'All other humans' : 'Each human', true, () => ((state.humans = state.humans === 'combined' ? 'separate' : 'combined'), draw())),
+          el('span', { class: 'label' }, 'Other people'),
+          segmented('How to show other people', [
+            { text: 'Together', on: state.humans === 'combined', pick: () => ((state.humans = 'combined'), draw()) },
+            { text: 'Each person', on: state.humans === 'separate', pick: () => ((state.humans = 'separate'), draw()) },
+          ]),
           ...(state.humans === 'separate' ? people : []).map(h =>
             button(`${state.hidden.includes(h) ? '○' : '●'} ${actorLabel(h)}`, !state.hidden.includes(h), () => {
               state.hidden = state.hidden.includes(h) ? state.hidden.filter(x => x !== h) : [...state.hidden, h]
@@ -569,7 +624,8 @@ function stats(): HTMLElement {
       ? el(
           'div',
           { class: 'row wrap' },
-          ...state.repos.map(r => el('span', { class: 'chip' }, r, el('button', { class: 'x', title: `Stop looking at ${r}`, onclick: () => toggleRepo(r) }, '×'))),
+          el('span', { class: 'label' }, 'Only'),
+          ...state.repos.map(r => el('span', { class: 'chip' }, r, el('button', { class: 'x', title: `Stop looking at ${r}`, 'aria-label': `Stop looking at ${r}`, onclick: () => toggleRepo(r) }, '×'))),
           state.repos.length > 1 ? button('Clear', false, () => ((state.repos = []), draw())) : null,
         )
       : null,
@@ -591,7 +647,7 @@ function stats(): HTMLElement {
             'div',
             { class: 'fill' },
             raw(legendSvg(agg.actors.map(a => ({ label: actorLabel(a.actor), color: color(a.actor) })), 260)),
-            el(
+            scrollBox(el(
               'table',
               { class: 'compact' },
               el('thead', {}, el('tr', {}, el('th', {}, 'Who'), el('th', {}, 'Share'), el('th', {}, 'Commits'), el('th', {}, 'Lines'), el('th', {}, 'PRs'))),
@@ -610,19 +666,19 @@ function stats(): HTMLElement {
                   ),
                 ),
               ),
-            ),
+            )),
           ),
         )
       : null,
     agg.mixed > 0 ? el('p', { class: 'dim' }, `${agg.mixed} PR${agg.mixed === 1 ? ' has' : 's have'} commits from more than one of the above.`) : null,
-    el('p', { class: 'dim' }, "Attributed by each commit's author and Co-Authored-By lines, not by who typed the code. Lines are added and removed in commits, so a commit that rewrites an earlier one counts again."),
+    el('p', { class: 'dim small' }, "Attributed by each commit's author and Co-Authored-By lines, not by who typed the code. Lines are added and removed in commits, so a commit that rewrites an earlier one counts again."),
     agg.days.length > 0 ? commitsOverTime(agg, sinceMs, color) : null,
     agg.prDays.length > 0 ? prsOverTime(agg, sinceMs, color) : null,
     repoRows.length > 0
       ? el(
           'div',
           {},
-          el('h3', {}, 'By repo', el('span', { class: 'dim' }, ' · click repos to look at them alone or side by side')),
+          el('h3', {}, 'By repo', el('span', { class: 'dim' }, ' · pick repos to look at them alone or side by side')),
           el(
             'div',
             {
@@ -645,9 +701,9 @@ function stats(): HTMLElement {
               ),
             ),
           ),
-          el(
+          scrollBox(el(
             'table',
-            {},
+            { class: 'sticky1' },
             el(
               'thead',
               {},
@@ -670,7 +726,7 @@ function stats(): HTMLElement {
                 const mine = r.actors.find(a => a.actor === YOU)?.commits ?? 0
                 return el(
                   'tr',
-                  { class: state.repos.includes(r.repo) ? 'click sel' : 'click', onclick: () => toggleRepo(r.repo) },
+                  { ...clickRow(state.repos.includes(r.repo) ? 'click sel' : 'click', () => toggleRepo(r.repo)), 'aria-pressed': state.repos.includes(r.repo) ? 'true' : 'false' },
                   el('td', {}, r.repo),
                   el('td', {}, String(r.prs)),
                   el('td', {}, compact(c)),
@@ -680,7 +736,7 @@ function stats(): HTMLElement {
                 )
               }),
             ),
-          ),
+          )),
         )
       : null,
     created.length > 0
@@ -727,7 +783,7 @@ function builds(): HTMLElement {
   const tile = (n: string, label: string) => el('div', { class: 'tile' }, el('div', { class: 'big' }, n), el('div', { class: 'dim' }, label))
   const maxDays = Math.max(1, ...list.map(p => p.calendarDays))
   const maxHours = Math.max(0.01, ...list.map(hours))
-  const bar = (fraction: number) => el('div', { class: 'bar' }, el('i', { style: `width:${Math.max(2, Math.round(fraction * 100))}%` }))
+  const bar = (fraction: number) => el('div', { class: 'topbar' }, el('i', { style: `width:${Math.max(2, Math.round(fraction * 100))}%` }))
   const cell = (text: string, fraction?: number) => el('td', {}, text, fraction === undefined ? null : bar(fraction))
   const head = (label: string, key: string, title: string) => {
     const t = th(label, key, state.buildSort, setSort)
@@ -738,7 +794,7 @@ function builds(): HTMLElement {
   return el(
     'section',
     {},
-    el('p', { class: 'dim' }, 'How long each app took to get where it is, against what it came to. Click a row for that repo’s stats.'),
+    el('p', { class: 'dim' }, 'How long each app took to get where it is, against what it came to. Pick a row for that repo’s stats.'),
     el(
       'div',
       { class: 'tiles' },
@@ -757,9 +813,9 @@ function builds(): HTMLElement {
         ),
     list.length === 0
       ? el('p', { class: 'dim' }, 'Nothing merged yet, so there is nothing to profile.')
-      : el(
+      : scrollBox(el(
           'table',
-          {},
+          { class: 'sticky1' },
           el(
             'thead',
             {},
@@ -786,8 +842,11 @@ function builds(): HTMLElement {
             ...rows.map(p =>
               el(
                 'tr',
-                { class: 'click', onclick: () => ((state.repos = [p.repo]), (state.view = 'stats'), draw()) },
-                el('td', {}, p.repo),
+                clickRow('click', () => {
+                  state.repos = [p.repo]
+                  showView('stats')
+                }),
+                el('td', { style: 'font-weight:600' }, p.repo),
                 cell(p.startedAt ? new Date(p.startedAt).toLocaleDateString() : '–'),
                 cell(p.calendarDays ? `${p.calendarDays} d` : '–', p.calendarDays / maxDays),
                 cell(String(p.activeDays)),
@@ -802,7 +861,7 @@ function builds(): HTMLElement {
               ),
             ),
           ),
-        ),
+        )),
   )
 }
 
@@ -832,16 +891,20 @@ applyTheme(storedTheme())
 
 function draw(): void {
   const owner = data.board.owner || data.stats.you || 'GitHub'
+  const statsLoading = data.statsStatus?.state === 'loading'
   root.replaceChildren(
     el(
       'header',
-      { class: 'row wrap' },
-      data.logo ? el('img', { class: 'logo', src: data.logo, alt: '' }) : null,
-      el('h1', {}, `${owner} · Shipwatch`),
-      el('span', { class: 'dim' }, `generated ${new Date(data.generatedAt).toLocaleString()}`),
+      { class: 'topbar' },
+      el(
+        'div',
+        { class: 'title' },
+        data.logo ? el('img', { class: 'logo', src: data.logo, alt: '' }) : null,
+        el('h1', {}, `${owner} · Shipwatch`),
+        el('span', { class: 'dim small', title: `Read from GitHub ${new Date(data.generatedAt).toLocaleString()}` }, `Updated ${updatedLabel(data.generatedAt)}`),
+      ),
       el('span', { class: 'grow' }),
-      refreshChip(),
-      apiChip(),
+      el('div', { class: 'chips' }, refreshChip(), apiChip()),
       el(
         'select',
         { class: 'theme', title: 'Theme', 'aria-label': 'Theme', onchange: (e: Event) => applyTheme((e.target as HTMLSelectElement).value) },
@@ -852,9 +915,9 @@ function draw(): void {
     // The views are tabs: one row of their own, equal columns across the full width.
     el(
       'nav',
-      { class: 'tabs', role: 'tablist' },
+      { class: 'tabs', role: 'tablist', 'aria-label': 'Views' },
       tab('Dashboard', state.view === 'dashboard', () => showView('dashboard')),
-      tab(data.statsStatus?.state === 'loading' ? 'Stats (loading...)' : 'Stats', state.view === 'stats', () => showView('stats')),
+      tab('Stats', state.view === 'stats', () => showView('stats'), statsLoading ? el('span', { class: 'busy', role: 'img', title: 'Still loading', 'aria-label': 'still loading' }) : null),
       tab('Builds', state.view === 'builds', () => showView('builds')),
       // The server's Agent Board: a tab like the others, drawn by the host's script into this same page.
       ...(data.agentBoard ? [tab('Agent Board', state.view === 'agentboard', () => showView('agentboard'))] : []),
