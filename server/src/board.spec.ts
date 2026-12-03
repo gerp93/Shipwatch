@@ -216,3 +216,18 @@ test('a lane appears for every tracked repo once, matching hand-made lanes with 
   assert.equal(b.syncLanes('octo', ['shipwatch', 'API', 'web']), 0, 'second pass adds nothing')
   assert.deepEqual(b.state.lanes.map(l => l.repo), ['Shipwatch', 'octo/api', 'octo/web'])
 })
+
+test('only the owner or controller moves a card to another lane; its agent is cleared and the new manager woken', () => {
+  const b = fresh()
+  const a = ok<{ id: string }>(b.createLane(owner, 'o/a', 'A'))
+  const c = ok<{ id: string }>(b.createLane(owner, 'o/c', 'C'))
+  ok(b.registerSession(mgr('o/c'), { repo: 'o/c', role: 'manager', wake: 'http://127.0.0.1:9/wake' }))
+  const card = ok<Card>(b.createCard(owner, { laneId: a.id, title: 'Travel' }))
+  ok(b.claimCard(wrk('o/a'), card.id, 'w1'))
+  assert.equal(b.moveToLane(wrk('o/a'), card.id, c.id).ok, false)
+  const r = b.moveToLane(owner, card.id, c.id, 'review')
+  const moved = ok<Card>(r)
+  assert.deepEqual([moved.laneId, moved.status, moved.assignedAgent], [c.id, 'review', null])
+  assert.equal(r.ok && r.wakes[0]?.payload.repo, 'o/c')
+  assert.equal(b.moveToLane(owner, card.id, 'nope').ok, false)
+})

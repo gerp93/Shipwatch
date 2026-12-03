@@ -54,7 +54,7 @@ export function handleBoard(board: Board, door: 'ui' | 'agent', tool: string, bo
         return { status: 200, json: { ok: true, ownerName, state: { lanes: board.state.lanes, cards: board.state.cards, messages: board.state.messages, sessions: board.state.sessions.map(s => ({ ...s, wake: s.wake ? 'set' : null })), events: board.state.events.slice(-300) } }, wakes: [] }
       case 'create_lane': return reply(board.createLane(OWNER, b.repo, b.name))
       case 'create_card': return reply(board.createCard(OWNER, { laneId: laneIdFor(board, b), title: b.title, body: b.body }))
-      case 'move': return reply(board.moveCard(OWNER, b.id, b.status))
+      case 'move': return b.laneId ? reply(board.moveToLane(OWNER, b.id, b.laneId, b.status)) : reply(board.moveCard(OWNER, b.id, b.status))
       case 'close': return reply(board.closeCard(OWNER, b.id))
       case 'needs_owner': return reply(board.setNeedsOwner(OWNER, b.id, b.needs))
       case 'delete_card': return reply(board.deleteCard(OWNER, b.id))

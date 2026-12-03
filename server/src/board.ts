@@ -222,6 +222,31 @@ export class Board {
     return this.done(card, this.wakesFor(card.laneId, 'card_moved', card.id))
   }
 
+  /**
+   * The owner (or controller) moves a card into another repo's lane, optionally with a new status. The card's agent is cleared
+   * (it belongs to the old repo), the new lane's manager is woken, and the move is logged.
+   */
+  moveToLane(actor: Actor, id: unknown, laneId: unknown, status?: unknown): Result<Card> {
+    if (actor.role !== 'owner' && actor.role !== 'controller') return fail(403, 'Only the owner or the controller moves a card to another lane.')
+    const card = this.card(id)
+    if (!card) return fail(404, 'No such card.')
+    const lane = this.lane(clip(laneId, 100))
+    if (!lane) return fail(404, 'No such lane.')
+    if (status !== undefined && !STATUSES.includes(status as Status)) return fail(400, `Status must be one of ${STATUSES.join(', ')}.`)
+    if (lane.id !== card.laneId) {
+      card.laneId = lane.id
+      card.assignedAgent = null
+      card.stalled = false
+      this.log(card.id, `moved_lane:${lane.repo}`, actor.name)
+    }
+    if (status !== undefined && status !== card.status) {
+      card.status = status as Status
+      this.log(card.id, `moved:${status}`, actor.name)
+    }
+    card.updatedAt = this.now()
+    return this.done(card, this.wakesFor(card.laneId, 'card_moved', card.id))
+  }
+
   /** Closing is a risky step for agents: prepare returns a code, confirm with that code does it. the owner closes directly. */
   prepareClose(actor: Actor, id: unknown): Result<{ code: string; summary: string }> {
     const card = this.card(id)
