@@ -1,6 +1,6 @@
 // The Agent Board over HTTP, as a plain function (no sockets) plus the file the board is kept in and the wake calls.
-// Two doors: `ui/*` is the page Kaleb uses (acts as Kaleb, needs the page header) and `agent/*` is what the gateway's
-// board_* tools call (needs the board token, and can never act as Kaleb).
+// Two doors: `ui/*` is the page the owner uses (acts as the owner, needs the page header) and `agent/*` is what the gateway's
+// board_* tools call (needs the board token, and can never act as the owner).
 
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -16,9 +16,8 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 const reply = <T>(r: Result<T>): BoardReply => (r.ok ? { status: 200, json: { ok: true, result: r.value }, wakes: r.wakes } : { status: r.status, json: { ok: false, message: r.message }, wakes: [] })
 
-const KALEB: Actor = { name: 'Kaleb', role: 'kaleb' }
 
-/** The caller of an agent tool, from the request body. Kaleb is not an agent role. */
+/** The caller of an agent tool, from the request body. The owner is not an agent role. */
 export const agentActor = (body: Record<string, unknown>): Actor | string => {
   const a = asObj(body.actor)
   const role = str(a.role) as Role
@@ -44,21 +43,23 @@ const laneIdFor = (board: Board, b: Record<string, unknown>): unknown => {
   return lane?.id
 }
 
-export function handleBoard(board: Board, door: 'ui' | 'agent', tool: string, bodyIn: unknown): BoardReply {
+export function handleBoard(board: Board, door: 'ui' | 'agent', tool: string, bodyIn: unknown, ownerName = 'Owner'): BoardReply {
+  const OWNER: Actor = { name: ownerName, role: 'owner' }
   const b = asObj(bodyIn)
   const unknownTool: BoardReply = { status: 404, json: { ok: false, message: `Unknown board tool "${tool}".` }, wakes: [] }
 
   if (door === 'ui') {
     switch (tool) {
       case 'state':
-        return { status: 200, json: { ok: true, state: { lanes: board.state.lanes, cards: board.state.cards, messages: board.state.messages, sessions: board.state.sessions.map(s => ({ ...s, wake: s.wake ? 'set' : null })), events: board.state.events.slice(-300) } }, wakes: [] }
-      case 'create_lane': return reply(board.createLane(KALEB, b.repo, b.name))
-      case 'create_card': return reply(board.createCard(KALEB, { laneId: laneIdFor(board, b), title: b.title, body: b.body }))
-      case 'move': return reply(board.moveCard(KALEB, b.id, b.status))
-      case 'close': return reply(board.closeCard(KALEB, b.id))
-      case 'needs_kaleb': return reply(board.setNeedsKaleb(KALEB, b.id, b.needs))
-      case 'comment': return reply(board.comment(KALEB, b.id, b.body))
-      case 'direct': return reply(board.recordDirect(KALEB, b.id, b.body))
+        return { status: 200, json: { ok: true, ownerName, state: { lanes: board.state.lanes, cards: board.state.cards, messages: board.state.messages, sessions: board.state.sessions.map(s => ({ ...s, wake: s.wake ? 'set' : null })), events: board.state.events.slice(-300) } }, wakes: [] }
+      case 'create_lane': return reply(board.createLane(OWNER, b.repo, b.name))
+      case 'create_card': return reply(board.createCard(OWNER, { laneId: laneIdFor(board, b), title: b.title, body: b.body }))
+      case 'move': return reply(board.moveCard(OWNER, b.id, b.status))
+      case 'close': return reply(board.closeCard(OWNER, b.id))
+      case 'needs_owner': return reply(board.setNeedsOwner(OWNER, b.id, b.needs))
+      case 'delete_card': return reply(board.deleteCard(OWNER, b.id))
+      case 'comment': return reply(board.comment(OWNER, b.id, b.body))
+      case 'direct': return reply(board.recordDirect(OWNER, b.id, b.body))
       default: return unknownTool
     }
   }
@@ -67,7 +68,7 @@ export function handleBoard(board: Board, door: 'ui' | 'agent', tool: string, bo
   if (typeof actor === 'string') return { status: 400, json: { ok: false, message: actor }, wakes: [] }
   switch (tool) {
     case 'board_list_cards': {
-      const r = board.listCards(actor, { laneId: str(b.laneId) || undefined, agent: str(b.agent) || undefined, needsKaleb: typeof b.needsKaleb === 'boolean' ? b.needsKaleb : undefined })
+      const r = board.listCards(actor, { laneId: str(b.laneId) || undefined, agent: str(b.agent) || undefined, needsOwner: typeof b.needsOwner === 'boolean' ? b.needsOwner : undefined })
       return reply(r)
     }
     case 'board_get_card': return reply(board.getCard(actor, b.id))
@@ -82,12 +83,26 @@ export function handleBoard(board: Board, door: 'ui' | 'agent', tool: string, bo
   }
 }
 
+/** Cards saved before the flags were renamed carry `needs<Name>` and `from<Name>`; carry them over to the neutral names. */
+const migrateCard = (c: Record<string, unknown>): Record<string, unknown> => {
+  const out: Record<string, unknown> = { ...c }
+  for (const [neutral, prefix] of [['needsOwner', 'needs'], ['fromOwner', 'from']] as const) {
+    const old = Object.keys(c).find(k => k !== neutral && new RegExp(`^${prefix}[A-Z][a-z]+$`).test(k))
+    if (old !== undefined) {
+      if (out[neutral] === undefined) out[neutral] = c[old]
+      delete out[old]
+    }
+  }
+  return out
+}
+
 /** The board's file: one JSON document in the data folder, replaced whole (write beside it, then rename). */
 export async function loadBoardState(path: string): Promise<BoardState> {
   try {
     const raw = asObj(JSON.parse(await readFile(path, 'utf8')))
     const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
-    return { lanes: arr(raw.lanes), cards: arr(raw.cards), messages: arr(raw.messages), sessions: arr(raw.sessions), events: arr(raw.events) }
+    const cards = arr<Record<string, unknown>>(raw.cards).map(migrateCard)
+    return { lanes: arr(raw.lanes), cards: cards as unknown as BoardState['cards'], messages: arr(raw.messages), sessions: arr(raw.sessions), events: arr(raw.events) }
   } catch {
     return emptyState()
   }

@@ -15,6 +15,8 @@ export type ServerSettings = {
   boardToken: string
   /** How long a worker may be quiet on a card it holds before the backstop flags the card. */
   boardStallMs: number
+  /** How the board names the person it waits on ("Needs <name>"). Neutral by default. */
+  boardOwnerName: string
 }
 
 /** Loopback only: the server has no sign-in of its own, so it is published with `tailscale serve`, never directly. */
@@ -50,5 +52,6 @@ export const readSettings = (env: Record<string, string | undefined>): ServerSet
     allowActions: env.SHIPWATCH_ALLOW_ACTIONS === '1',
     boardToken: (env.SHIPWATCH_BOARD_TOKEN ?? '').trim(),
     boardStallMs: asMinutes(env.SHIPWATCH_BOARD_STALL_MINUTES, 30) * 60_000,
+    boardOwnerName: (env.SHIPWATCH_BOARD_OWNER_NAME ?? '').trim().slice(0, 40) || 'Owner',
   }
 }

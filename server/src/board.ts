@@ -4,7 +4,7 @@
 
 import { randomBytes } from 'node:crypto'
 
-export type Role = 'kaleb' | 'controller' | 'manager' | 'worker'
+export type Role = 'owner' | 'controller' | 'manager' | 'worker'
 export type Status = 'todo' | 'doing' | 'review' | 'done'
 export const STATUSES: readonly Status[] = ['todo', 'doing', 'review', 'done']
 
@@ -20,9 +20,9 @@ export type Card = {
   status: Status
   assignedAgent: string | null
   openedBy: string
-  /** Marked "From Kaleb": work he gave directly. */
-  fromKaleb: boolean
-  needsKaleb: boolean
+  /** Marked "From owner": work he gave directly. */
+  fromOwner: boolean
+  needsOwner: boolean
   /** Set by the crash backstop when the assigned worker went quiet. */
   stalled: boolean
   createdAt: number
@@ -77,9 +77,9 @@ export class Board {
   private card(id: unknown): Card | undefined {
     return this.state.cards.find(c => c.id === id)
   }
-  /** Managers and workers act only inside their own repo's lane; Kaleb and the controller see every lane. */
+  /** Managers and workers act only inside their own repo's lane; the owner and the controller see every lane. */
   private canSee(actor: Actor, laneId: string): boolean {
-    if (actor.role === 'kaleb' || actor.role === 'controller') return true
+    if (actor.role === 'owner' || actor.role === 'controller') return true
     const lane = this.lane(laneId)
     return !!lane && !!actor.repo && lane.repo === actor.repo
   }
@@ -103,13 +103,13 @@ export class Board {
     return { ok: true, value, wakes }
   }
 
-  listCards(actor: Actor, filter: { laneId?: string; agent?: string; needsKaleb?: boolean } = {}): Result<Card[]> {
+  listCards(actor: Actor, filter: { laneId?: string; agent?: string; needsOwner?: boolean } = {}): Result<Card[]> {
     const cards = this.state.cards.filter(
       c =>
         this.canSee(actor, c.laneId) &&
         (!filter.laneId || c.laneId === filter.laneId) &&
         (!filter.agent || c.assignedAgent === filter.agent) &&
-        (filter.needsKaleb === undefined || c.needsKaleb === filter.needsKaleb),
+        (filter.needsOwner === undefined || c.needsOwner === filter.needsOwner),
     )
     return { ok: true, value: cards, wakes: [] }
   }
@@ -131,7 +131,7 @@ export class Board {
   // ---- lanes and cards --------------------------------------------------------------------------------------
 
   createLane(actor: Actor, repo: unknown, name: unknown): Result<Lane> {
-    if (actor.role !== 'kaleb' && actor.role !== 'controller') return fail(403, 'Only Kaleb or the controller can add a lane.')
+    if (actor.role !== 'owner' && actor.role !== 'controller') return fail(403, 'Only the owner or the controller can add a lane.')
     const r = clip(repo, 200)
     if (!r) return fail(400, 'A lane needs a repo.')
     if (this.state.lanes.some(l => l.repo === r)) return fail(409, 'That repo already has a lane.')
@@ -157,8 +157,8 @@ export class Board {
       status: 'todo',
       assignedAgent: null,
       openedBy: actor.name,
-      fromKaleb: actor.role === 'kaleb',
-      needsKaleb: false,
+      fromOwner: actor.role === 'owner',
+      needsOwner: false,
       stalled: false,
       createdAt: t,
       updatedAt: t,
@@ -171,7 +171,7 @@ export class Board {
   }
 
   claimCard(actor: Actor, id: unknown, agent?: unknown): Result<Card> {
-    if (actor.role === 'kaleb') return fail(403, 'Agents claim cards.')
+    if (actor.role === 'owner') return fail(403, 'Agents claim cards.')
     const card = this.card(id)
     if (!card || !this.canSee(actor, card.laneId)) return fail(404, 'No such card in your lane.')
     if (card.status === 'done') return fail(409, 'That card is done.')
@@ -192,7 +192,7 @@ export class Board {
     const card = this.card(id)
     if (!card || !this.canSee(actor, card.laneId)) return fail(404, 'No such card in your lane.')
     if (!STATUSES.includes(status as Status)) return fail(400, `Status must be one of ${STATUSES.join(', ')}.`)
-    if (status === 'done' && actor.role !== 'kaleb' && actor.role !== 'controller') return fail(403, 'Use close (prepare, then confirm) to finish a card.')
+    if (status === 'done' && actor.role !== 'owner' && actor.role !== 'controller') return fail(403, 'Use close (prepare, then confirm) to finish a card.')
     card.status = status as Status
     card.updatedAt = this.now()
     this.log(card.id, `moved:${status}`, actor.name)
@@ -200,7 +200,7 @@ export class Board {
     return this.done(card, this.wakesFor(card.laneId, 'card_moved', card.id))
   }
 
-  /** Closing is a risky step for agents: prepare returns a code, confirm with that code does it. Kaleb closes directly. */
+  /** Closing is a risky step for agents: prepare returns a code, confirm with that code does it. the owner closes directly. */
   prepareClose(actor: Actor, id: unknown): Result<{ code: string; summary: string }> {
     const card = this.card(id)
     if (!card || !this.canSee(actor, card.laneId)) return fail(404, 'No such card in your lane.')
@@ -212,13 +212,13 @@ export class Board {
   closeCard(actor: Actor, id: unknown, code?: unknown): Result<Card> {
     const card = this.card(id)
     if (!card || !this.canSee(actor, card.laneId)) return fail(404, 'No such card in your lane.')
-    if (actor.role !== 'kaleb') {
+    if (actor.role !== 'owner') {
       const p = typeof code === 'string' ? this.pending.get(code) : undefined
       if (!p || p.cardId !== card.id || p.actor !== actor.name || p.expires < this.now()) return fail(409, 'Call prepare first and confirm with its code.')
       this.pending.delete(code as string)
     }
     card.status = 'done'
-    card.needsKaleb = false
+    card.needsOwner = false
     card.stalled = false
     card.updatedAt = this.now()
     this.log(card.id, 'closed', actor.name)
@@ -226,12 +226,24 @@ export class Board {
     return this.done(card, this.wakesFor(card.laneId, 'card_closed', card.id))
   }
 
-  setNeedsKaleb(actor: Actor, id: unknown, needs: unknown): Result<Card> {
+  /** Only the owner deletes a card, with its notes and log; the page asks first. Agents never delete. */
+  deleteCard(actor: Actor, id: unknown): Result<{ id: string }> {
+    if (actor.role !== 'owner') return fail(403, 'Only the owner deletes cards.')
+    const card = this.card(id)
+    if (!card) return fail(404, 'No such card.')
+    this.state.cards = this.state.cards.filter(c => c.id !== card.id)
+    this.state.messages = this.state.messages.filter(m => m.cardId !== card.id)
+    this.state.events = this.state.events.filter(e => e.cardId !== card.id)
+    this.log(null, 'card_deleted', actor.name)
+    return this.done({ id: card.id })
+  }
+
+  setNeedsOwner(actor: Actor, id: unknown, needs: unknown): Result<Card> {
     const card = this.card(id)
     if (!card || !this.canSee(actor, card.laneId)) return fail(404, 'No such card in your lane.')
-    card.needsKaleb = needs === true
+    card.needsOwner = needs === true
     card.updatedAt = this.now()
-    this.log(card.id, card.needsKaleb ? 'needs_kaleb' : 'cleared_needs_kaleb', actor.name)
+    this.log(card.id, card.needsOwner ? 'needs_owner' : 'cleared_needs_owner', actor.name)
     this.touchSession(actor)
     return this.done(card)
   }
@@ -252,9 +264,9 @@ export class Board {
     return this.done(m)
   }
 
-  /** A message Kaleb sent straight to a worker, copied onto its card so the card stays the whole record (logged, not blocked). */
+  /** A message the owner sent straight to a worker, copied onto its card so the card stays the whole record (logged, not blocked). */
   recordDirect(actor: Actor, id: unknown, body: unknown): Result<Message> {
-    if (actor.role !== 'kaleb') return fail(403, 'Only Kaleb has direct messages.')
+    if (actor.role !== 'owner') return fail(403, 'Only the owner has direct messages.')
     const r = this.comment(actor, id, body)
     if (!r.ok) return r
     r.value.direct = true
@@ -262,8 +274,8 @@ export class Board {
     return r
   }
 
-  /** The worker's end-of-run note; the card moves to review. A handoff may flag that the card now needs Kaleb's yes. */
-  writeHandoff(actor: Actor, id: unknown, input: { done?: unknown; instructions?: unknown; left?: unknown; links?: unknown; needsKaleb?: unknown }): Result<Card> {
+  /** The worker's end-of-run note; the card moves to review. A handoff may flag that the card now needs the owner's yes. */
+  writeHandoff(actor: Actor, id: unknown, input: { done?: unknown; instructions?: unknown; left?: unknown; links?: unknown; needsOwner?: unknown }): Result<Card> {
     const card = this.card(id)
     if (!card || !this.canSee(actor, card.laneId)) return fail(404, 'No such card in your lane.')
     const h: Handoff = {
@@ -277,7 +289,7 @@ export class Board {
     if (!h.done && !h.left) return fail(400, 'A handoff says what was done or what is left.')
     card.handoff = h
     if (card.status !== 'done') card.status = 'review'
-    if (input.needsKaleb === true) card.needsKaleb = true
+    if (input.needsOwner === true) card.needsOwner = true
     card.stalled = false
     card.updatedAt = h.at
     this.log(card.id, 'handoff', actor.name)
@@ -328,7 +340,7 @@ export class Board {
       const lastSeen = Math.max(card.updatedAt, ...holder.map(s => s.lastSeen))
       if (t - lastSeen < thresholdMs) continue
       card.stalled = true
-      card.needsKaleb = true
+      card.needsOwner = true
       card.updatedAt = t
       for (const s of holder) s.state = 'lost'
       this.log(card.id, 'crash_suspected', 'backstop')
