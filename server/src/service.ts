@@ -30,7 +30,7 @@ import { errorPage, loadingPage, progressFraction } from '../../app/src/pages'
 import type { ServerSettings } from './settings'
 import { Board } from './board'
 import { handleBoard, loadBoardState, realPost, saveBoardState, sendWakes, tokenOk } from './boardApi'
-import { BOARD_CSP, boardPage, manifest, serviceWorker } from './boardPage'
+import { manifest, serviceWorker } from './boardPage'
 import { checkWrite, eventLine, iconFor, manifestJson, servePage, withHomeScreen } from './web'
 
 /** How often the dashboard is read again by itself (stretched when GitHub's allowance runs low), and how soon after a failed read. */
@@ -184,7 +184,7 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
       api: lastApi,
       nextRefreshAt,
       logo: await readLogo(),
-      links: [{ label: 'Agent Board', href: '/board' }],
+      agentBoard: true,
     }
     onScreen = { owner: saved.owner, prs: new Set(saved.repos.flatMap(r => r.prs.map(p => `${r.name}#${p.number}`))) }
     return servePage(renderReport(data), settings.allowActions)
@@ -358,10 +358,9 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
   const header = (req: IncomingMessage, name: string): string | undefined => (Array.isArray(req.headers[name]) ? req.headers[name]![0] : (req.headers[name] as string | undefined))
 
   const sendBoardAsset = async (res: ServerResponse, path: string): Promise<boolean> => {
-    if (path === '/board') send(res, 200, 'text/html; charset=utf-8', boardPage(), { 'Content-Security-Policy': BOARD_CSP })
-    else if (path === '/board/manifest.webmanifest') send(res, 200, 'application/manifest+json', manifest)
-    else if (path === '/board/sw.js') send(res, 200, 'text/javascript; charset=utf-8', serviceWorker, { 'Service-Worker-Allowed': '/board' })
-    else if (path === '/board/icon.png') {
+    if (path === '/board/manifest.webmanifest') send(res, 200, 'application/manifest+json', manifest)
+    else if (path === '/board-sw.js' || path === '/board/sw.js') send(res, 200, 'text/javascript; charset=utf-8', serviceWorker, { 'Service-Worker-Allowed': '/' })
+    else if (path === '/board/icon.png' || path === '/board/logo.png') {
       try {
         const png = await readFile(join(settings.assetsDir, 'logo.png'))
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
@@ -373,7 +372,7 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
     return true
   }
 
-  /** The board's two doors: the page (acts as Kaleb, needs the page header) and the agent tools (need the board token). */
+  /** The board's two doors: the page (acts as the owner, needs the page header) and the agent tools (need the board token). */
   async function boardRequest(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
     const m = /^\/api\/board\/(ui|agent)\/([a-z_]+)$/.exec(path)
     if (!m) return sendJson(res, 404, { ok: false, message: 'Not found.' })
@@ -385,7 +384,7 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
       if (!settings.boardToken) return sendJson(res, 403, { ok: false, message: 'The agent door is shut: set SHIPWATCH_BOARD_TOKEN.' })
       if (!tokenOk(settings.boardToken, header(req, 'authorization'))) return sendJson(res, 401, { ok: false, message: 'Bad or missing board token.' })
     }
-    const r = handleBoard(await boardReady(), door, m[2]!, await readBody(req))
+    const r = handleBoard(await boardReady(), door, m[2]!, await readBody(req), settings.boardOwnerName)
     if (r.wakes.length) void sendWakes(r.wakes, deps.post)
     sendJson(res, r.status, r.json)
   }
@@ -393,6 +392,7 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
   const server = createServer((req, res) => {
     void (async () => {
       const path = (req.url ?? '/').split('?')[0]!
+      if (req.method === 'GET' && path === '/board') return send(res, 200, 'text/html; charset=utf-8', withHomeScreen(await currentPage()))
       if (req.method === 'GET' && path.startsWith('/board') && (await sendBoardAsset(res, path))) return
       if (path.startsWith('/api/board/')) return boardRequest(req, res, path)
       if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', withHomeScreen(await currentPage()))

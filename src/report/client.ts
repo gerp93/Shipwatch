@@ -42,7 +42,7 @@ const STEP_NAMES = ['PR', 'Build', 'Merged', 'Released']
 type Sort = { key: string; dir: 1 | -1 }
 
 type State = {
-  view: 'dashboard' | 'stats' | 'builds'
+  view: 'dashboard' | 'stats' | 'builds' | 'agentboard'
   range: (typeof RANGES)[number]
   mode: StatsMode
   humans: StatsMode
@@ -60,7 +60,8 @@ type State = {
 }
 
 const state: State = {
-  view: data.board.repos.length > 0 ? 'dashboard' : 'stats',
+  // /board is the Agent Board tab opened by address (a bookmark, the installed app's start page).
+  view: data.agentBoard && location.pathname === '/board' ? 'agentboard' : data.board.repos.length > 0 ? 'dashboard' : 'stats',
   range: 365,
   mode: 'combined',
   humans: 'combined',
@@ -131,6 +132,29 @@ const button = (label: string, active: boolean, onclick: () => void): HTMLElemen
 /** One of the two tabs under the header; the selected one is marked for screen readers as well as by its look. */
 const tab = (label: string, selected: boolean, onclick: () => void): HTMLElement =>
   el('button', { class: selected ? 'tab on' : 'tab', role: 'tab', 'aria-selected': selected ? 'true' : 'false', onclick }, label)
+
+/** Switches tab. With the Agent Board offered the address follows (/board or /), so a reload or bookmark lands on the same tab. */
+const showView = (view: State['view']): void => {
+  state.view = view
+  if (data.agentBoard) {
+    try {
+      const path = view === 'agentboard' ? '/board' : '/'
+      if (location.pathname !== path) history.pushState(null, '', path)
+    } catch {
+      // The address could not be changed (a page opened from a file); the tab still switches.
+    }
+  }
+  draw()
+}
+
+/** The board's own script (the host adds it) draws into this box; it is empty when the host's script is missing. */
+const agentBoard = (): HTMLElement => {
+  const box = el('div', { class: 'ab' })
+  const board = (window as unknown as { shipwatchBoard?: { mount: (root: HTMLElement) => void } }).shipwatchBoard
+  if (board) board.mount(box)
+  else box.append(el('p', { class: 'dim' }, 'The Agent Board is not available here.'))
+  return box
+}
 
 const th = (label: string, key: string, sort: Sort, set: (key: string) => void): HTMLElement =>
   el('th', { class: 'sortable', onclick: () => set(key) }, label + (sort.key === key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''))
@@ -829,14 +853,14 @@ function draw(): void {
     el(
       'nav',
       { class: 'tabs', role: 'tablist' },
-      tab('Dashboard', state.view === 'dashboard', () => ((state.view = 'dashboard'), draw())),
-      tab(data.statsStatus?.state === 'loading' ? 'Stats (loading...)' : 'Stats', state.view === 'stats', () => ((state.view = 'stats'), draw())),
-      tab('Builds', state.view === 'builds', () => ((state.view = 'builds'), draw())),
-      // Pages of the host (the server's Agent Board): tabs that open another page instead of switching this one.
-      ...(data.links ?? []).map(link => el('a', { class: 'tab', href: link.href }, link.label)),
+      tab('Dashboard', state.view === 'dashboard', () => showView('dashboard')),
+      tab(data.statsStatus?.state === 'loading' ? 'Stats (loading...)' : 'Stats', state.view === 'stats', () => showView('stats')),
+      tab('Builds', state.view === 'builds', () => showView('builds')),
+      // The server's Agent Board: a tab like the others, drawn by the host's script into this same page.
+      ...(data.agentBoard ? [tab('Agent Board', state.view === 'agentboard', () => showView('agentboard'))] : []),
     ),
     ...(data.boardStatus || data.statsStatus ? [statusBanner()!] : []),
-    state.view === 'dashboard' ? dashboard() : state.view === 'builds' ? builds() : stats(),
+    state.view === 'agentboard' ? agentBoard() : state.view === 'dashboard' ? dashboard() : state.view === 'builds' ? builds() : stats(),
   )
 }
 
@@ -851,6 +875,11 @@ function drawKeepFocus(selector: string): void {
   }
 }
 
+window.addEventListener('popstate', () => {
+  if (!data.agentBoard) return
+  state.view = location.pathname === '/board' ? 'agentboard' : state.view === 'agentboard' ? (data.board.repos.length > 0 ? 'dashboard' : 'stats') : state.view
+  draw()
+})
 draw()
 
 // The charts are drawn at the page's width, so a resized window redraws the Stats tab to fit.

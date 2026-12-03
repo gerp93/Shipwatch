@@ -1,10 +1,11 @@
 // What the server does to a request and to the report page, as plain functions so they can be tested without a socket.
 
+import { boardCss, boardScript } from './boardPage'
 import { ICONS } from './icons.generated'
 
 /** The page's own security policy has `default-src 'none'`, which also forbids fetch and the event stream; allow this server only. */
 const CSP_FROM = "default-src 'none';"
-const CSP_TO = "default-src 'none'; connect-src 'self';"
+const CSP_TO = "default-src 'none'; connect-src 'self'; worker-src 'self';"
 
 /**
  * The browser side of the buttons and live updates. Runs before the report's own script and gives it what Electron's
@@ -46,9 +47,11 @@ const bridgeScript = (allowActions: boolean): string => `
 export const servePage = (html: string, allowActions: boolean): string => {
   const withPolicy = html.replace(CSP_FROM, CSP_TO)
   const marker = '<script>window.SHIPWATCH_DATA='
-  const at = withPolicy.indexOf(marker)
-  const script = `<script>${bridgeScript(allowActions)}</script>`
-  return at < 0 ? withPolicy.replace('</body>', `${script}</body>`) : `${withPolicy.slice(0, at)}${script}${withPolicy.slice(at)}`
+  // The Agent Board's styles and script ride along: the report's own Agent Board tab draws the board into the page.
+  const styled = withPolicy.replace('</head>', `<style>${boardCss}</style></head>`)
+  const script = `<script>${bridgeScript(allowActions)}</script><script>${boardScript}</script>`
+  const at2 = styled.indexOf(marker)
+  return at2 < 0 ? styled.replace('</body>', `${script}</body>`) : `${styled.slice(0, at2)}${script}${styled.slice(at2)}`
 }
 
 /** The report page's own colour, so the browser bar and the home-screen splash match it. */

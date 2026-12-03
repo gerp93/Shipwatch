@@ -99,7 +99,7 @@ const stubs = (over: Partial<ServiceDeps> = {}): ServiceDeps => ({
 
 async function started(settingsOver: Partial<ServerSettings> = {}, depsOver: Partial<ServiceDeps> = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), 'shipwatch-server-'))
-  const service = createService({ dataDir, host: '127.0.0.1', port: 0, assetsDir: dataDir, allowActions: false, boardToken: '', boardStallMs: 30 * 60_000, ...settingsOver }, stubs(depsOver))
+  const service = createService({ dataDir, host: '127.0.0.1', port: 0, assetsDir: dataDir, allowActions: false, boardToken: '', boardStallMs: 30 * 60_000, boardOwnerName: 'Owner', ...settingsOver }, stubs(depsOver))
   await new Promise<void>(resolve => service.server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(service.server.address() as AddressInfo).port}`
   return { service, base }
@@ -122,7 +122,7 @@ test('the server answers health, shows the report after the first read, and refu
     assert.match(html, /octo - Shipwatch/)
     assert.match(html, /connect-src 'self'/)
     assert.match(html, /rel="apple-touch-icon"/)
-    assert.ok(html.includes('"links":[{"label":"Agent Board","href":"/board"}]'), 'the Agent Board is a tab in the top navigation')
+    assert.ok(html.includes('"agentBoard":true'), 'the Agent Board is a tab inside the page')
     assert.ok(!html.includes('position:fixed;right:12px;bottom:12px'), 'the floating corner link is gone')
     const manifest = await fetch(`${base}/manifest.webmanifest`)
     assert.equal(manifest.status, 200)

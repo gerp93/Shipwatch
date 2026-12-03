@@ -10,7 +10,7 @@
 //   SHIPWATCH_BOARD_REPO    the repo this worker is scoped to
 //   SHIPWATCH_BOARD_AGENT   this worker's name
 //   SHIPWATCH_BOARD_CARD    the card id
-//   SHIPWATCH_BOARD_HANDOFF optional: path to a JSON file {done, instructions, left, links, needsKaleb} the worker wrote
+//   SHIPWATCH_BOARD_HANDOFF optional: path to a JSON file {done, instructions, left, links, needsOwner} the worker wrote
 import { readFile } from 'node:fs/promises'
 
 const env = process.env
@@ -50,7 +50,7 @@ if (mode === 'start') {
       /* no handoff file: the fallback below says so */
     }
   }
-  if (!handoff.done && !handoff.left) handoff = { left: 'The session ended without a written handoff. Check the card thread and the repo.', needsKaleb: true }
+  if (!handoff.done && !handoff.left) handoff = { left: 'The session ended without a written handoff. Check the card thread and the repo.', needsOwner: true }
   const r = await call('board_write_handoff', { id: env.SHIPWATCH_BOARD_CARD, ...handoff })
   if (r.status !== 200) {
     console.error(`board hook: handoff not written (${r.json.message ?? r.status}).`)

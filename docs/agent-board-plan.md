@@ -2,13 +2,13 @@
 
 ## Goal
 
-One shared kanban board where Kaleb, Claude (the controller) and every Claude Code agent track coding work. It lives in ShipWatch, runs on the Holocron behind the tailnet and installs as a PWA.
+One shared kanban board where the owner, Claude (the controller) and every Claude Code agent track coding work. It lives in ShipWatch, runs on the Holocron behind the tailnet and installs as a PWA.
 
 ## Board
 
 - Lanes per repo (Holocron, File Shuttle, Sweeper, gameshell-deploy, kvg-mcp-gateway...).
 - A card has title, lane, status, assigned agent, opened by, activity log, message thread and handoff note.
-- Cards waiting on Kaleb's yes are amber, with a filter for them; other filters are by agent and by needs-Kaleb.
+- Cards waiting on the owner's yes are amber, with a filter for them; other filters are by agent and by needs-owner.
 
 ## Roles
 
@@ -25,22 +25,22 @@ One shared kanban board where Kaleb, Claude (the controller) and every Claude Co
 5. The worker does branch, PR and merge, and the runner deploys on main.
 6. The worker's Stop hook writes the handoff and moves the card.
 7. A webhook tells the manager.
-8. Cards needing Kaleb turn amber.
+8. Cards needing the owner turn amber.
 9. A backstop timer flags workers that crashed.
 
 ## Rules
 
 - An agent reads and writes only its own lane's cards and can't create work in another lane.
 - Card messages are notes, not commands.
-- Direct work from Kaleb gets its own card marked "From Kaleb", and a direct message to a worker is copied onto its card.
-- The handoff has sections: what was done, instructions Kaleb gave directly, what's left, links.
-- Deletes, deploying new things and anything touching secrets wait for Kaleb's yes.
+- Direct work from the owner gets its own card marked "From owner", and a direct message to a worker is copied onto its card.
+- The handoff has sections: what was done, instructions the owner gave directly, what's left, links.
+- Deletes, deploying new things and anything touching secrets wait for the owner's yes.
 - Manager swap: the old manager writes a handoff, and the new one registers for that repo; the newest registration wins and the old one is retired.
 
 ## Data model
 
 - lane(id, repo, display name)
-- card(id, lane_id, title, body, status, assigned_agent, opened_by, needs_kaleb, timestamps, handoff)
+- card(id, lane_id, title, body, status, assigned_agent, opened_by, needs_owner, timestamps, handoff)
 - message(id, card_id, author, body, created_at)
 - session(id, repo, role, wake, registered_at, last_seen, state)
 - event(id, card_id, kind, actor, at)
