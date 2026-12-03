@@ -172,7 +172,7 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
     const saved = lastRead
       ? { owner: lastRead.owner, repos: lastRead.repos, recent: lastRead.recent, at: base.now }
       : await loadSavedDashboard(file('board.json'))
-    if (!saved) return lastError ? errorPage(lastError) : refreshingPage()
+    if (!saved) return lastError ? errorPage(lastError, 'Fix that and Shipwatch tries again by itself; then reload this page.') : refreshingPage()
     const stats = await savedStats(base, saved.owner)
     const data: ReportData = {
       generatedAt: saved.at,

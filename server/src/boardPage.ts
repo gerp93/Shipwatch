@@ -85,12 +85,27 @@ dialog.ab::backdrop{background:color-mix(in srgb,var(--fg) 55%,transparent)}
 .ab .item{padding:6px 0;border-top:1px solid var(--line)}
 .ab .item:first-of-type{border-top:0}
 .ab .err{color:var(--fail);font-size:13px;min-height:18px}
-@media(max-width:820px){.ab .cols{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -12px;padding:0 12px 6px}
-.ab .col{flex:0 0 82%;scroll-snap-align:start}
+.ab .dlg h2[tabindex]:focus{outline:none}
+.ab .dlg .sec .actions{justify-content:flex-start;margin-top:8px}
+.ab .dlg textarea{resize:vertical}
+.ab .jump{display:none}
+@media(max-width:820px){.ab .cols{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -16px;padding:0 16px 6px;scroll-padding:0 16px;scrollbar-width:none}
+.ab .cols::-webkit-scrollbar{display:none}
+.ab .col{flex:0 0 84%;scroll-snap-align:start}
+.ab .jump{display:flex;gap:6px;margin:0 0 8px;overflow-x:auto;scrollbar-width:none}
+.ab .jump button{flex:1 0 auto;min-height:34px;padding:4px 10px;font-size:12px;border-radius:999px;background:none;color:var(--dim)}
+.ab .jump button.has{color:var(--fg);border-color:var(--accent)}
 .ab .abbar>*{flex:1 1 auto}
 .ab .abbar .grow{display:none}
-.ab button,.ab select,.ab input,.ab textarea{min-height:44px}
-dialog.ab{width:100%;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0}}
+.ab button,.ab select,.ab input,.ab textarea{min-height:44px;font-size:16px}
+.ab .card{font-size:15px}
+.ab .lane>header{align-items:center}
+.ab .lane>header h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ab .lane>header .repo{display:none}
+.ab .lane>header button{flex:none;white-space:nowrap;min-height:38px;font-size:14px}
+.ab .actions>button{flex:1 1 auto}
+dialog.ab{width:100%;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0;max-height:92dvh}
+.ab .dlg{padding-bottom:max(16px,env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:no-preference){.ab .card,.ab button{transition:border-color .12s}}`
 
 export const boardScript = `(function(){
@@ -113,15 +128,18 @@ function draw(){
   S.cards.forEach(function(c){if(c.assignedAgent&&agents.indexOf(c.assignedAgent)<0)agents.push(c.assignedAgent)})
   sel.textContent='';sel.appendChild(new Option('All agents',''));agents.forEach(function(a){sel.appendChild(new Option(a,a))});sel.value=agents.indexOf(cur)<0?'':cur
   var n=S.cards.filter(function(c){return c.needsOwner}).length,chip=R.needs;chip.textContent='Needs '+OWNER.toLowerCase()+(n?' ('+n+')':'')
-  var b=R.board;b.textContent=''
+  /* The board redraws on every reload; on a phone each lane keeps the column it was swiped to. */
+  var b=R.board,kept={};b.querySelectorAll('.cols[data-lane]').forEach(function(x){kept[x.getAttribute('data-lane')]=x.scrollLeft});b.textContent=''
   if(!S.lanes.length){var h=el('div','hint');h.appendChild(el('p',null,LOADED?'No lanes yet. A lane is one repo.':'Loading the board...'));if(LOADED){var bt=el('button','primary','Create the first lane');bt.onclick=laneForm;h.appendChild(bt)};b.appendChild(h);return}
   S.lanes.forEach(function(l){
     var box=el('section','lane'),hd=el('header'),h2=el('h2',null,l.name);hd.appendChild(h2);hd.appendChild(el('span','repo',l.repo));hd.appendChild(el('span','grow'))
     var add=el('button','ghost','Add card');add.setAttribute('aria-label','Add a card to '+l.name);add.onclick=function(){cardForm(l.id)};hd.appendChild(add);box.appendChild(hd)
-    var cols=el('div','cols'),total=0
+    var cols=el('div','cols'),total=0,jump=el('div','jump');jump.setAttribute('role','group');jump.setAttribute('aria-label','Columns of '+l.name);box.appendChild(jump)
     ORDER.forEach(function(s){
       var list=S.cards.filter(function(c){return c.laneId===l.id&&c.status===s&&visible(c)});total+=list.length
       var col=el('div','col'),h3=el('h3',null,NAMES[s]);col.setAttribute('data-lane',l.id);col.setAttribute('data-status',s);h3.appendChild(el('span',null,String(list.length)));col.appendChild(h3)
+      /* On a phone one column shows at a time; these say what each holds and scroll to it. */
+      var j=el('button',list.length?'has':'',NAMES[s]+' '+list.length);j.type='button';j.onclick=function(){cols.scrollTo({left:col.offsetLeft-cols.offsetLeft-16,behavior:'smooth'})};jump.appendChild(j)
       if(!list.length)col.appendChild(el('div','empty',s==='todo'?'Nothing waiting':'Empty'))
       list.forEach(function(c){
         var d=el('button','card'+(c.needsOwner?' amber':'')+(c.stalled?' stalled':''));d.type='button';d.appendChild(el('div','t',c.title))
@@ -129,7 +147,7 @@ function draw(){
         if(c.needsOwner)m.appendChild(el('span','tag amber','Needs '+OWNER.toLowerCase()));if(c.stalled)m.appendChild(el('span','tag red','Stalled'))
         m.appendChild(el('span',null,c.assignedAgent||'Unassigned'));d.appendChild(m);d.onclick=function(){if(DRAGGED){DRAGGED=false;return}openCard(c.id)};dragify(d,c);col.appendChild(d)})
       cols.appendChild(col)})
-    box.appendChild(cols);b.appendChild(box)})
+    cols.setAttribute('data-lane',l.id);box.appendChild(cols);b.appendChild(box);if(kept[l.id])cols.scrollLeft=kept[l.id]})
 }
 /* ---- drag a card to any column of any lane: mouse at once, touch after a short hold so the page still scrolls ---- */
 function dragify(node,c){
@@ -192,22 +210,25 @@ function confirmBox(title,text,okText,fn,danger){var w=shell(title);w.appendChil
 function openCard(id){
   var c=S.cards.find(function(x){return x.id===id});if(!c)return;var l=laneOf(c),w=shell(c.title)
   var m=el('div','meta');m.appendChild(el('span',null,(l?l.name:'')));m.appendChild(el('span','tag',NAMES[c.status]))
-  m.appendChild(el('span',null,'Opened by '+c.openedBy));m.appendChild(el('span',null,c.assignedAgent||'Unassigned'))
+  m.appendChild(el('span',null,'Opened by '+c.openedBy+' ·'));m.appendChild(el('span',null,c.assignedAgent?'Assigned to '+c.assignedAgent:'Unassigned'))
   if(c.fromOwner)m.appendChild(el('span','tag','From '+OWNER.toLowerCase()));if(c.needsOwner)m.appendChild(el('span','tag amber','Needs '+OWNER.toLowerCase()));if(c.stalled)m.appendChild(el('span','tag red','Stalled'))
   w.appendChild(m);if(c.body)w.appendChild(el('pre',null,c.body))
   if(c.handoff){var h=el('div','sec');h.appendChild(el('h3',null,'Handoff'));[['What was done',c.handoff.done],['Instructions from the owner',c.handoff.instructions],['What is left',c.handoff.left],['Links',c.handoff.links]].forEach(function(p){h.appendChild(el('strong',null,p[0]));h.appendChild(el('pre',null,p[1]||'-'))});w.appendChild(h)}
   var th=el('div','sec');th.appendChild(el('h3',null,'Thread'));var msgs=S.messages.filter(function(x){return x.cardId===id})
   if(!msgs.length)th.appendChild(el('div','dim','No notes yet.'))
   msgs.forEach(function(x){var e=el('div','item');e.appendChild(el('div','meta',x.author+(x.direct?' (direct)':'')+' · '+when(x.createdAt)));e.appendChild(el('pre',null,x.body));th.appendChild(e)});w.appendChild(th)
-  var t=el('textarea');t.rows=3;t.placeholder='Write a note. Notes are information for the next reader, not commands. No secrets.';t.setAttribute('aria-label','Note');w.appendChild(t)
-  var row=el('div','actions');function b(txt,fn,cls){var x=el('button',cls,txt);x.type='button';x.onclick=fn;row.appendChild(x)}
-  function note(tool){if(!t.value.trim())return;act(tool,{id:id,body:t.value}).then(function(){openCard(id)})}
-  b('Add note',function(){note('comment')});b('Message worker (logged)',function(){note('direct')});w.appendChild(row)
+  var ns=el('div','sec');ns.appendChild(el('h3',null,'Add a note'))
+  var t=el('textarea');t.rows=3;t.placeholder='Information for the next reader, not commands. No secrets.';t.setAttribute('aria-label','Note');ns.appendChild(t)
+  var row=el('div','actions');function b(txt,fn,cls){var x=el('button',cls,txt);x.type='button';x.onclick=fn;row.appendChild(x);return x}
+  var nerr=el('div','err');nerr.setAttribute('role','alert')
+  function note(tool){if(!t.value.trim()){nerr.textContent='Write the note first.';t.focus();return}act(tool,{id:id,body:t.value}).then(function(){openCard(id)})}
+  b('Add note',function(){note('comment')},'primary');b('Message worker (logged)',function(){note('direct')});ns.appendChild(row);ns.appendChild(nerr);w.appendChild(ns)
+  var ms=el('div','sec');ms.appendChild(el('h3',null,'Status'))
   var mv=el('div','actions');function b2(txt,fn,cls){var x=el('button',cls,txt);x.type='button';x.onclick=fn;mv.appendChild(x)}
   b2(c.needsOwner?'Clear needs '+OWNER.toLowerCase():'Needs '+OWNER.toLowerCase(),function(){act('needs_owner',{id:id,needs:!c.needsOwner}).then(function(){openCard(id)})})
   ORDER.slice(0,3).forEach(function(s){if(s!==c.status)b2('Move to '+NAMES[s],function(){act('move',{id:id,status:s}).then(close)})})
-  if(c.status!=='done')b2('Mark done',function(){confirmBox('Mark done?','This card will move to Done.','Mark done',function(){act('close',{id:id})})},'primary')
-  w.appendChild(mv)
+  if(c.status!=='done')b2('Mark done',function(){confirmBox('Mark done?','This card will move to Done.','Mark done',function(){act('close',{id:id})})})
+  ms.appendChild(mv);w.appendChild(ms)
   var ev=el('details','sec');ev.appendChild(el('summary','dim','Activity'));S.events.filter(function(e){return e.cardId===id}).forEach(function(e){ev.appendChild(el('div','meta',when(e.at)+' · '+e.actor+' · '+e.kind.replace(/_/g,' ')))});w.appendChild(ev)
   var last=el('div','actions');var del=el('button','danger ghost','Delete card');del.type='button';del.onclick=function(){confirmBox('Delete this card?','Its notes and activity are deleted with it. This cannot be undone.','Delete',function(){act('delete_card',{id:id})},true)}
   last.appendChild(del);last.appendChild(el('span','grow'));var cl=el('button',null,'Close');cl.type='button';cl.onclick=close;last.appendChild(cl);w.appendChild(last);show()}
