@@ -31,7 +31,7 @@ import type { ServerSettings } from './settings'
 import { Board } from './board'
 import { handleBoard, loadBoardState, realPost, saveBoardState, sendWakes, tokenOk } from './boardApi'
 import { BOARD_CSP, boardPage, manifest, serviceWorker } from './boardPage'
-import { checkWrite, eventLine, servePage } from './web'
+import { checkWrite, eventLine, iconFor, manifestJson, servePage, withHomeScreen } from './web'
 
 /** How often the dashboard is read again by itself (stretched when GitHub's allowance runs low), and how soon after a failed read. */
 const REFRESH_MS = 2 * 60_000
@@ -394,8 +394,14 @@ export function createService(settings: ServerSettings, deps: ServiceDeps): Serv
       const path = (req.url ?? '/').split('?')[0]!
       if (req.method === 'GET' && path.startsWith('/board') && (await sendBoardAsset(res, path))) return
       if (path.startsWith('/api/board/')) return boardRequest(req, res, path)
-      if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', await currentPage())
+      if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, 'text/html; charset=utf-8', withHomeScreen(await currentPage()))
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, 'text/plain; charset=utf-8', 'ok\n')
+      if (req.method === 'GET' && path === '/manifest.webmanifest') return send(res, 200, 'application/manifest+json; charset=utf-8', manifestJson())
+      const icon = req.method === 'GET' && path ? iconFor(path) : undefined
+      if (icon) {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': icon.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' })
+        return void res.end(icon)
+      }
       if (req.method === 'GET' && path === '/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
         res.write(': connected\n\n')

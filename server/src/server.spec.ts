@@ -9,7 +9,7 @@ import { createService, realDeps } from './service'
 import type { ServiceDeps } from './service'
 import { readSettings } from './settings'
 import type { ServerSettings } from './settings'
-import { checkWrite, eventLine, servePage } from './web'
+import { checkWrite, eventLine, iconFor, manifestJson, servePage, withHomeScreen } from './web'
 
 test('settings: loopback only, sensible defaults, bad values refused with a plain message', () => {
   const s = readSettings({})
@@ -26,7 +26,7 @@ test('settings: loopback only, sensible defaults, bad values refused with a plai
 })
 
 const REPORT =
-  '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:"></head>' +
+  '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:"></head>' +
   '<body><div id="app"></div><script>window.SHIPWATCH_DATA={}</script><script>/* client */</script></body></html>'
 
 test('the served page lets the page reach this server only, and the bridge comes before the report script', () => {
@@ -37,6 +37,37 @@ test('the served page lets the page reach this server only, and the bridge comes
   const withActions = servePage(REPORT, true)
   assert.ok(withActions.includes("bridge.mergePr = act('/api/merge')"))
   assert.ok(withActions.includes("bridge.closePr = act('/api/close')"))
+})
+
+test('every page gets the home-screen tags, and its policy opens only for this server\'s icons and manifest', () => {
+  const report = withHomeScreen(servePage(REPORT, false))
+  assert.match(report, /<meta charset="utf-8">/)
+  assert.match(report, /rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png"/)
+  assert.match(report, /rel="manifest" href="\/manifest\.webmanifest"/)
+  assert.match(report, /name="theme-color"/)
+  assert.match(report, /manifest-src 'self'/)
+  assert.match(report, /img-src 'self' data:/)
+  assert.match(report, /connect-src 'self'/, 'the report keeps reaching this server')
+  const loading = withHomeScreen('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>x</title>')
+  assert.match(loading, /rel="apple-touch-icon"/)
+  assert.match(loading, /default-src 'none'; manifest-src 'self'; img-src 'self'; style-src/)
+  assert.doesNotMatch(loading + report, /img-src [^"]*https?:/, 'no outside image source is allowed')
+})
+
+test('the manifest names the app and points at icons the server has', () => {
+  const m = JSON.parse(manifestJson()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string; purpose: string }[] }
+  assert.equal(m.name, 'Shipwatch')
+  assert.equal(m.display, 'standalone')
+  assert.equal(m.start_url, '/')
+  assert.deepEqual(m.icons.map(i => i.purpose).sort(), ['any', 'any', 'maskable'])
+  for (const icon of m.icons) {
+    const png = iconFor(icon.src)
+    assert.ok(png, `${icon.src} is served`)
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${icon.src} is a PNG`)
+    const [w, h] = icon.sizes.split('x').map(Number)
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [w, h], `${icon.src} is ${icon.sizes}`)
+  }
+  assert.equal(iconFor('/icons/nope.png'), undefined)
 })
 
 test('events are one JSON message each', () => {
@@ -90,6 +121,16 @@ test('the server answers health, shows the report after the first read, and refu
     const html = await page.text()
     assert.match(html, /octo - Shipwatch/)
     assert.match(html, /connect-src 'self'/)
+    assert.match(html, /rel="apple-touch-icon"/)
+    const manifest = await fetch(`${base}/manifest.webmanifest`)
+    assert.equal(manifest.status, 200)
+    assert.match(manifest.headers.get('content-type') ?? '', /application\/manifest\+json/)
+    for (const path of ['/icons/apple-touch-icon.png', '/apple-touch-icon.png', '/favicon.ico', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png']) {
+      const r = await fetch(`${base}${path}`)
+      assert.equal(r.status, 200, path)
+      assert.equal(r.headers.get('content-type'), 'image/png', path)
+      assert.equal(Buffer.from(await r.arrayBuffer()).subarray(1, 4).toString(), 'PNG', path)
+    }
   } finally {
     service.stop()
   }

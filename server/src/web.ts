@@ -1,5 +1,7 @@
 // What the server does to a request and to the report page, as plain functions so they can be tested without a socket.
 
+import { ICONS } from './icons.generated'
+
 /** The page's own security policy has `default-src 'none'`, which also forbids fetch and the event stream; allow this server only. */
 const CSP_FROM = "default-src 'none';"
 const CSP_TO = "default-src 'none'; connect-src 'self';"
@@ -47,6 +49,66 @@ export const servePage = (html: string, allowActions: boolean): string => {
   const at = withPolicy.indexOf(marker)
   const script = `<script>${bridgeScript(allowActions)}</script><a href="/board" style="position:fixed;right:12px;bottom:12px;z-index:9;padding:6px 12px;border-radius:16px;background:#161b22;color:#58a6ff;border:1px solid #30363d;font:13px system-ui,sans-serif;text-decoration:none">Agent Board</a>`
   return at < 0 ? withPolicy.replace('</body>', `${script}</body>`) : `${withPolicy.slice(0, at)}${script}${withPolicy.slice(at)}`
+}
+
+/** The report page's own colour, so the browser bar and the home-screen splash match it. */
+const THEME_COLOR = '#0d1117'
+
+/** Where each home-screen file is served and what it is. `/favicon.ico` and `/apple-touch-icon.png` are what browsers ask for with no tag at all. */
+const ICON_ROUTES: Readonly<Record<string, string>> = {
+  '/icons/favicon-32.png': 'favicon-32',
+  '/favicon.ico': 'favicon-32',
+  '/icons/apple-touch-icon.png': 'apple-touch-icon',
+  '/apple-touch-icon.png': 'apple-touch-icon',
+  '/icons/icon-192.png': 'icon-192',
+  '/icons/icon-512.png': 'icon-512',
+  '/icons/maskable-512.png': 'maskable-512',
+}
+
+/** The icon served at `path` as PNG bytes, or undefined when there is none. */
+export const iconFor = (path: string): Buffer | undefined => {
+  const name = ICON_ROUTES[path]
+  const base64 = name === undefined ? undefined : ICONS[name]
+  return base64 === undefined ? undefined : Buffer.from(base64, 'base64')
+}
+
+/** The web app manifest: what "Add to Home Screen" and "Install app" read (name, icons, how to open it). */
+export const manifestJson = (): string =>
+  JSON.stringify({
+    name: 'Shipwatch',
+    short_name: 'Shipwatch',
+    description: 'GitHub builds and pull requests on one page.',
+    id: '/',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    background_color: THEME_COLOR,
+    theme_color: THEME_COLOR,
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  })
+
+const HEAD_TAGS =
+  '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">' +
+  '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">' +
+  '<link rel="manifest" href="/manifest.webmanifest">' +
+  `<meta name="theme-color" content="${THEME_COLOR}">` +
+  '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' +
+  '<meta name="apple-mobile-web-app-title" content="Shipwatch">'
+
+/**
+ * Makes any page this server hands out installable: the icon, manifest and colour tags in its head, and the page's
+ * policy opened just enough for them (this server's own icons and manifest, nothing else). Run last, on every page
+ * (the report, the loading page and the error page), so the home-screen icon never depends on which one was open.
+ */
+export const withHomeScreen = (html: string): string => {
+  const withTags = html.replace('<meta charset="utf-8">', `<meta charset="utf-8">${HEAD_TAGS}`)
+  const hasImgSrc = /img-src /.test(withTags)
+  const opened = withTags.replace("default-src 'none';", `default-src 'none'; manifest-src 'self';${hasImgSrc ? '' : " img-src 'self';"}`)
+  return opened.replace("img-src data:", "img-src 'self' data:")
 }
 
 /** One message on the event stream. */
