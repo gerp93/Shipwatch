@@ -1,6 +1,7 @@
 // The Agent Board tab: a script and styles the server adds to the dashboard page (the page's own Agent Board tab calls
 // `window.shipwatchBoard.mount(box)`), plus the web app manifest and a small service worker so it installs as a PWA.
-// The page acts as the owner (named by SHIPWATCH_BOARD_OWNER_NAME). Everything the board holds is put on the page with textContent, never as markup.
+// Colours and type come only from the page's own theme variables (--bg, --fg, --dim, --line, --card, --accent, --on, --onfg, --fail, --running),
+// so a chosen theme restyles the board with the rest of the page. The page acts as the owner (named by SHIPWATCH_BOARD_OWNER_NAME). Everything the board holds is put on the page with textContent, never as markup.
 
 
 export const manifest = JSON.stringify({
@@ -38,7 +39,7 @@ export const boardCss = `.ab .dim{color:var(--dim)}
 .ab button,.ab select,.ab input,.ab textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-height:36px}
 .ab button{cursor:pointer}
 .ab button:hover{border-color:var(--accent)}
-.ab button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.ab button.primary{background:var(--on);border-color:var(--on);color:var(--onfg)}
 .ab button.danger{color:var(--fail)}
 .ab button.danger:hover{border-color:var(--fail)}
 .ab button.ghost{background:none}
@@ -66,7 +67,7 @@ export const boardCss = `.ab .dim{color:var(--dim)}
 .ab .hint{padding:32px 16px;text-align:center;border:1px dashed var(--line);border-radius:8px;color:var(--dim)}
 .ab .msgline{color:var(--fail);min-height:20px;margin:0 0 6px}
 dialog.ab{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:0;width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 24px)}
-dialog.ab::backdrop{background:#0009}
+dialog.ab::backdrop{background:color-mix(in srgb,var(--fg) 55%,transparent)}
 .ab .dlg{padding:16px;display:grid;gap:12px}
 .ab .dlg h2{font-size:18px;overflow-wrap:anywhere}
 .ab .dlg label{display:grid;gap:4px;font-weight:600;font-size:13px}
