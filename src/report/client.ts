@@ -524,19 +524,40 @@ function refreshChip(): HTMLElement | null {
   if (text === null) return null
   const at = data.nextRefreshAt
   const title = typeof at === 'number' ? `The dashboard is read again at ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Reading the dashboard from GitHub now.'
-  return el('span', { class: 'chip-api', id: 'next-refresh', title }, text)
+  return el('span', { class: 'chip-api', 'data-live': 'refresh', title }, text)
 }
 
+// The countdown and the allowance appear more than once (the header's chips, and the phone's ticker with two copies of its
+// items so it can loop), so they are found by `data-live` and every copy is updated, never by id.
+const liveNodes = (kind: 'refresh' | 'api'): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>(`[data-live="${kind}"]`))
+
 setInterval(() => {
-  const chip = document.getElementById('next-refresh')
   const text = refreshChipText()
-  if (chip && text !== null) chip.textContent = text
+  if (text !== null) for (const node of liveNodes('refresh')) node.textContent = text
 }, 1000)
 
 function apiChip(): HTMLElement | null {
   const c = apiChipText()
   if (!c) return null
-  return el('span', { class: `chip-api ${c.tone}`, id: 'api-chip', title: c.title }, c.text)
+  return el('span', { class: 'chip-api', 'data-live': 'api', 'data-tone': c.tone, title: c.title }, c.text)
+}
+
+/**
+ * The phone's status ticker, scrolling along just above the tab bar: when the data was read, the countdown to the next
+ * read and the GitHub allowance. Two copies of the items run end to end so the loop has no gap. The same information is in
+ * the header (visually hidden on a phone), so the ticker itself is hidden from screen readers rather than read twice.
+ * It is not drawn at desktop width, where the header shows the chips.
+ */
+function ticker(): HTMLElement {
+  const items = (): HTMLElement[] => {
+    const out = [el('span', { class: 'tk', title: `Read from GitHub ${new Date(data.generatedAt).toLocaleString()}` }, `Updated ${updatedLabel(data.generatedAt)}`)]
+    const refresh = refreshChipText()
+    if (refresh !== null) out.push(el('span', { class: 'tk', 'data-live': 'refresh' }, refresh))
+    const api = apiChipText()
+    if (api) out.push(el('span', { class: 'tk', 'data-live': 'api', 'data-tone': api.tone, title: api.title }, api.text))
+    return out
+  }
+  return el('div', { class: 'ticker', 'aria-hidden': 'true' }, el('div', { class: 'track' }, el('div', { class: 'grp' }, ...items()), el('div', { class: 'grp' }, ...items())))
 }
 
 function toggleRepo(repo: string): void {
@@ -922,7 +943,7 @@ function draw(): void {
         data.logo ? el('img', { class: 'logo', src: data.logo, alt: '' }) : null,
         // The logo spells out "Shipwatch", so the name is hidden from sight but stays in the page for screen readers (see .has-logo .brand in the core's styles).
         el('h1', {}, owner, el('span', { class: 'brand' }, ' · Shipwatch')),
-        el('span', { class: 'dim small', title: `Read from GitHub ${new Date(data.generatedAt).toLocaleString()}` }, `Updated ${updatedLabel(data.generatedAt)}`),
+        el('span', { class: 'dim small updated', title: `Read from GitHub ${new Date(data.generatedAt).toLocaleString()}` }, `Updated ${updatedLabel(data.generatedAt)}`),
       ),
       el('span', { class: 'grow' }),
       el('div', { class: 'chips' }, refreshChip(), apiChip()),
@@ -938,6 +959,7 @@ function draw(): void {
       ...(data.agentBoard ? [tab('Agent Board', state.view === 'agentboard', () => showView('agentboard'))] : []),
       tab('Settings', state.view === 'settings', () => showView('settings')),
     ),
+    ticker(),
     ...(data.boardStatus || data.statsStatus ? [statusBanner()!] : []),
     state.view === 'agentboard' ? agentBoard() : state.view === 'settings' ? settings() : state.view === 'dashboard' ? dashboard() : state.view === 'builds' ? builds() : stats(),
   )
@@ -1012,11 +1034,14 @@ window.addEventListener('resize', () => {
   setNextRefresh(at: number | null): void {
     const had = data.nextRefreshAt !== undefined
     data.nextRefreshAt = at
-    const chip = document.getElementById('next-refresh')
+    const nodes = liveNodes('refresh')
     const text = refreshChipText()
-    if (chip && text !== null) {
-      chip.textContent = text
-      chip.title = typeof at === 'number' ? `The dashboard is read again at ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Reading the dashboard from GitHub now.'
+    if (nodes.length > 0 && text !== null) {
+      const title = typeof at === 'number' ? `The dashboard is read again at ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Reading the dashboard from GitHub now.'
+      for (const node of nodes) {
+        node.textContent = text
+        node.title = title
+      }
     } else if (!had) {
       draw()
     }
@@ -1025,11 +1050,13 @@ window.addEventListener('resize', () => {
   setApi(api: NonNullable<ReportData['api']>): void {
     data.api = api
     const c = apiChipText()
-    const chip = document.getElementById('api-chip')
-    if (c && chip) {
-      chip.className = `chip-api ${c.tone}`
-      chip.title = c.title
-      chip.textContent = c.text
+    const nodes = liveNodes('api')
+    if (c && nodes.length > 0) {
+      for (const node of nodes) {
+        node.dataset.tone = c.tone
+        node.title = c.title
+        node.textContent = c.text
+      }
     } else {
       draw()
     }

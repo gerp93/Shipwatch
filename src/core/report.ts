@@ -122,8 +122,10 @@ a.tab{text-decoration:none}
 label.check{display:inline-flex;align-items:center;gap:6px;color:var(--dim);cursor:pointer}label.check input{accent-color:var(--accent);width:16px;height:16px;margin:0}
 /* Phones and the installed app on a phone: one column, the tabs as a bar along the bottom within thumb reach, the
    dashboard's rows as cards, and wide tables scrolling inside their own box instead of widening the page. */
+.ticker{display:none}
+@keyframes ticker{to{transform:translateX(-50%)}}
 @media (max-width:720px){
-#app{--tabbar:49px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:calc(114px + env(safe-area-inset-bottom))}
+#app{--tabbar:49px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:calc(104px + env(safe-area-inset-bottom))}
 h1{font-size:18px}h3{font-size:14px}
 header.topbar{gap:8px}header.topbar .title{flex:1 1 100%}header.topbar .grow{display:none}header.topbar .chips{flex:1 1 auto}
 /* With the logo, the phone's header is the logo itself, a banner across the top: the title row dissolves so the picture, the "Updated" line and the chips are the header's own rows, and the owner's name is kept for screen readers only. The logo is wide and its lettering sits under it, so it is capped at 75 px tall and centred; at the full width of the screen it would take over the page. */
@@ -132,9 +134,15 @@ header.topbar .logo{flex:0 0 100%;width:100%;height:75px;object-fit:contain;marg
 header.topbar .title.has-logo h1{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tabs{position:fixed;left:0;right:0;bottom:0;top:auto;margin:0;border-bottom:0;border-top:1px solid var(--line);background:var(--card);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);z-index:50}
 .tab{box-sizing:border-box;height:var(--tabbar);display:flex;align-items:center;justify-content:center;padding:0 2px;font-size:13px;border-bottom:0;border-top:3px solid transparent;margin:0}.tab.on{border-top-color:var(--accent);background:none}.tab:hover{background:none}
-/* The refresh countdown and the GitHub allowance are one strip, pinned just above the tab bar where a thumb never covers them and they never scroll away. The bar's height is fixed (--tabbar) so the strip can sit exactly on it. */
-header.topbar .chips{position:fixed;left:0;right:0;bottom:calc(var(--tabbar) + 1px + env(safe-area-inset-bottom));z-index:49;margin:0;padding:6px 8px;flex:none;flex-wrap:nowrap;justify-content:center;gap:6px;background:var(--card);border-top:1px solid var(--line)}
-header.topbar .chips:empty{display:none}
+/* When the data was read, the countdown to the next read and the GitHub allowance run along a ticker pinned just above the tab bar, where a thumb never covers it and it never scrolls away. The bar's height is fixed (--tabbar) so the ticker can sit exactly on it. The header's own copies stay for screen readers only (the ticker is hidden from them). */
+header.topbar .updated,header.topbar .chips{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ticker{display:block;position:fixed;left:0;right:0;bottom:calc(var(--tabbar) + 1px + env(safe-area-inset-bottom));z-index:49;overflow:hidden;background:var(--card);border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.ticker .track{display:flex;width:max-content;animation:ticker 12s linear infinite}
+.ticker:active .track{animation-play-state:paused}
+.ticker .grp{display:flex;flex:none;min-width:100vw}
+.tk{white-space:nowrap;padding:7px 0}.tk::after{content:"\\2022";margin:0 22px;opacity:.5}
+.tk[data-tone="low"]{color:var(--running)}.tk[data-tone="critical"]{color:var(--fail)}
+@media (prefers-reduced-motion:reduce){.ticker{overflow-x:auto}.ticker .track{animation:none}.ticker .grp+.grp{display:none}}
 .scroller{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding:2px 16px;scroll-padding:0 16px}.scroller::-webkit-scrollbar{display:none}.scroller>*{flex:none}
 .filters .search{flex:1 1 100%;min-width:0}
 input,select,textarea{font-size:16px}
@@ -153,7 +161,7 @@ table.sticky1 td:first-child{white-space:nowrap;max-width:42vw;overflow:hidden;t
 }
 @media (pointer:coarse){.btn,.search,select.theme{min-height:40px}.btn.sm{min-height:34px;padding:4px 12px}.seg .btn{min-height:40px}}
 .chip-api{font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:10px;color:var(--dim);white-space:nowrap}
-.chip-api.low{color:var(--running);border-color:var(--running)}.chip-api.critical{color:var(--fail);border-color:var(--fail)}
+.chip-api[data-tone="low"]{color:var(--running);border-color:var(--running)}.chip-api[data-tone="critical"]{color:var(--fail);border-color:var(--fail)}
 .logo{height:36px;width:auto;margin-right:4px}
 /* The logo is the wide telescope mark. On a desktop-width page it is bigger (so the lettering reads) and the title row is centred on it instead of hanging off the text baseline; the phone layout above is unchanged. */
 @media (min-width:721px){.logo{height:60px;margin-right:10px}header.topbar .title{align-items:center}}
