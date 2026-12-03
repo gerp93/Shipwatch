@@ -88,7 +88,7 @@ today, so "365 days" is the year up to now, not a calendar year:
   the text bars. The charts are SVG strings from `src/core/charts.ts`, so any outlet can draw the same ones.
 - **Full report.** The **Full report** button writes one self-contained HTML page (no network, nothing beside it) to the
   temp folder and opens it in your browser: the dashboard and the stats with filters, sortable tables, the charts, a
-  theme picker (the VisualAssault themes) and a click-through to look at one repo alone. It is the same code as the pane, in `src/core/report.ts`; its script is
+  Settings tab with a theme picker (the VisualAssault themes) and a click-through to look at one repo alone. It is the same code as the pane, in `src/core/report.ts`; its script is
   `src/report/client.ts`, bundled into `src/core/reportClient.generated.ts` by `node scripts/build-report.mjs`.
 
 ### Builds
@@ -277,7 +277,7 @@ next run carries on from there. The first run reads your whole merged-PR history
 few minutes; after that only the days since are read, and Refresh does not repeat a load that finished in the last ten
 minutes.
 
-The report has a theme picker: the [VisualAssault](https://github.com/gerp93/VisualAssault) themes, vendored at a pinned
+The report has a theme picker on its Settings tab: the [VisualAssault](https://github.com/gerp93/VisualAssault) themes, vendored at a pinned
 tag into `src/core/themes.generated.ts` by `node scripts/update-visual-assault-css.mjs <tag>` (CI checks the file matches its tag).
 Icons are generated from `assets/logo.png` by `npm run icons` in `app/`.
 
